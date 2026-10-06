@@ -1,0 +1,185 @@
+"""Verify request reduction and preservation of translation context."""
+
+import unittest
+from unittest.mock import Mock, patch
+
+from sonify.core import translator
+from sonify.core.result import Err, Ok
+
+
+class TranslationPerformanceTests(unittest.TestCase):
+    def setUp(self):
+        translator.clear_translation_cache()
+
+    def test_splitting_prefers_sentence_boundary(self):
+        self.assertEqual(
+            translator.split_text("First sentence. Second sentence is longer.", 30),
+            Ok(["First sentence.", "Second sentence is longer."]),
+        )
+
+    def test_splitting_keeps_abbreviation_with_sentence(self):
+        self.assertEqual(
+            translator.split_text("Dr. Smith is here. Next sentence.", 19),
+            Ok(["Dr. Smith is here.", "Next sentence."]),
+        )
+
+    def test_chunks_preserve_original_whitespace_and_byte_limit(self):
+        value = "Chào bạn.\n\nHello world.\nNext line."
+        result = translator._split_chunks(value, 16)
+        self.assertIsInstance(result, Ok)
+        assert isinstance(result, Ok)
+        self.assertEqual("".join(c.text + c.separator for c in result.value), value)
+        self.assertTrue(all(len(c.text.encode("utf-8")) <= 16 for c in result.value))
+
+    def test_larger_requests_reduce_call_count(self):
+        value = "This is a sentence with context. " * 100
+        before = translator.split_text(value, 450)
+        after = translator.split_text(value, 4500)
+        assert isinstance(before, Ok) and isinstance(after, Ok)
+        self.assertGreater(len(before.value), 1)
+        self.assertEqual(len(after.value), 1)
+
+    def test_google_receives_auto_without_local_detection(self):
+        with (
+            patch("sonify.core.translator._detect_source") as detect,
+            patch(
+                "sonify.core.translator.translate_google", return_value=Ok("Xin chào")
+            ) as google,
+        ):
+            translator.translate("Hi", "vi")
+        self.assertEqual(google.call_args.args, ("Hi", "auto", "vi"))
+        detect.assert_not_called()
+
+    def test_translation_keeps_paragraph_separator(self):
+        with (
+            patch.object(translator, "GOOGLE_CHUNK_BYTES", 6),
+            patch(
+                "sonify.core.translator.translate_google",
+                side_effect=[Ok("Một."), Ok("Hai.")],
+            ),
+        ):
+            self.assertEqual(
+                translator.translate("One.\n\nTwo.", "vi", "en"), Ok("Một.\n\nHai.")
+            )
+
+    def test_session_is_shared_across_chunks_and_closed(self):
+        with (
+            patch("requests.Session") as factory,
+            patch.object(translator, "GOOGLE_CHUNK_BYTES", 6),
+            patch(
+                "sonify.core.translator.translate_google", return_value=Ok("dịch")
+            ) as google,
+        ):
+            translator.translate("One. Two.", "vi", "en")
+        session = factory.return_value.__enter__.return_value
+        self.assertEqual(google.call_count, 2)
+        self.assertTrue(
+            all(call.kwargs["session"] is session for call in google.call_args_list)
+        )
+        factory.return_value.__exit__.assert_called_once()
+
+    def test_provider_uses_supplied_session(self):
+        session = Mock()
+        session.get.return_value.text = (
+            '<div class="t0">Xin <span>chào</span> bạn</div>'
+        )
+        self.assertEqual(
+            translator.translate_google("Hello", "en", "vi", session=session),
+            Ok("Xin chào bạn"),
+        )
+        self.assertEqual(session.get.call_count, 2)
+        self.assertTrue(
+            all(
+                call.kwargs["timeout"] == (5, 15) for call in session.get.call_args_list
+            )
+        )
+
+    def test_repeat_translation_uses_cache(self):
+        with patch(
+            "sonify.core.translator.translate_google", return_value=Ok("Xin chào")
+        ) as google:
+            first = translator.translate("Hello", "vi", "en")
+            self.assertEqual(translator.translate("Hello", "vi", "en"), first)
+        google.assert_called_once()
+
+    def test_cache_keys_include_languages(self):
+        with patch(
+            "sonify.core.translator.translate_google", return_value=Ok("translated")
+        ) as google:
+            for target, source in (("vi", "en"), ("fr", "en"), ("vi", "auto")):
+                translator.translate("Hello", target, source)
+        self.assertEqual(google.call_count, 3)
+
+    def test_cache_expires(self):
+        with (
+            patch("sonify.core.translator.time.monotonic", side_effect=[0, 601, 601]),
+            patch(
+                "sonify.core.translator.translate_google", return_value=Ok("Xin chào")
+            ) as google,
+        ):
+            translator.translate("Hello", "vi", "en")
+            translator.translate("Hello", "vi", "en")
+        self.assertEqual(google.call_count, 2)
+
+    def test_cache_evicts_oldest_entry(self):
+        with (
+            patch.object(translator, "CACHE_MAX_ENTRIES", 2),
+            patch(
+                "sonify.core.translator.translate_google", return_value=Ok("dịch")
+            ) as google,
+        ):
+            for value in ("one", "two", "three", "one"):
+                translator.translate(value, "vi", "en")
+        self.assertEqual(google.call_count, 4)
+
+    def test_failures_are_not_cached(self):
+        failure = Err(translator.TranslationError("request", "failed"))
+        with (
+            patch(
+                "sonify.core.translator.translate_google", return_value=failure
+            ) as google,
+            patch("sonify.core.translator.translate_mymemory", return_value=failure),
+        ):
+            translator.translate("Hello", "vi", "en")
+            translator.translate("Hello", "vi", "en")
+        self.assertEqual(google.call_count, 2)
+
+    def test_large_entries_are_not_cached(self):
+        with (
+            patch.object(translator, "CACHE_MAX_ENTRY_BYTES", 1),
+            patch(
+                "sonify.core.translator.translate_google", return_value=Ok("Xin chào")
+            ) as google,
+        ):
+            translator.translate("Hello", "vi", "en")
+            translator.translate("Hello", "vi", "en")
+        self.assertEqual(google.call_count, 2)
+
+    def test_fallback_detects_language_once_for_multiple_chunks(self):
+        with (
+            patch.object(translator, "GOOGLE_CHUNK_BYTES", 6),
+            patch("sonify.core.translator._detect_source", return_value="en") as detect,
+            patch(
+                "sonify.core.translator.translate_google",
+                return_value=Err(translator.TranslationError("request", "failed")),
+            ),
+            patch(
+                "sonify.core.translator.translate_mymemory", return_value=Ok("dịch")
+            ) as memory,
+        ):
+            result = translator.translate("One. Two.", "vi")
+        self.assertIsInstance(result, Ok)
+        detect.assert_called_once_with("One. Two.")
+        self.assertTrue(all(call.args[1] == "en" for call in memory.call_args_list))
+
+    def test_same_language_returns_input_without_requests(self):
+        with patch("requests.Session") as session:
+            self.assertEqual(
+                translator.translate("Xin chào\n\nBạn", "vi", "vi"),
+                Ok("Xin chào\n\nBạn"),
+            )
+        session.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

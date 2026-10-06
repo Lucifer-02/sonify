@@ -1,0 +1,430 @@
+"""Free online translation with explicit success and error values."""
+
+import os
+import re
+import threading
+import time
+from collections import OrderedDict
+from dataclasses import dataclass
+from typing import Literal
+
+import requests
+
+from ..diagnostics import LOGGER, stage
+from .result import Err, Ok, Result
+
+REGIONAL_CODES = {"en": "en-US", "vi": "vi-VN", "zh-cn": "zh-CN", "zh-tw": "zh-TW"}
+
+
+@dataclass(frozen=True)
+class TranslationError:
+    code: Literal[
+        "invalid_input",
+        "unsupported_language",
+        "request",
+        "response",
+        "providers",
+        "cancelled",
+    ]
+    message: str
+
+    def __str__(self) -> str:
+        return self.message
+
+
+GOOGLE_NEW_URL = "https://translate-pa.googleapis.com/v1/translate"
+# Compatibility key from the previous utility; callers can override it.
+GOOGLE_NEW_API_KEY = "AIzaSyDLEeFI5OtFBwYBIoK_jj5m32rZK5CkCXA"
+GOOGLE_CHUNK_BYTES = 4500
+MYMEMORY_CHUNK_BYTES = 450
+CACHE_TTL = 600.0
+CACHE_MAX_ENTRIES = 128
+CACHE_MAX_ENTRY_BYTES = 65536
+_cache: OrderedDict[tuple[str, str, str], tuple[float, str]] = OrderedDict()
+_cache_lock = threading.Lock()
+_ABBREVIATIONS = {"mr", "mrs", "ms", "dr", "prof", "ts", "ths", "tp", "q", "e.g", "i.e"}
+_PARAGRAPH_BREAK = re.compile(r"\r?\n[ \t]*\r?\n")
+
+
+@dataclass(frozen=True)
+class _Chunk:
+    text: str
+    separator: str
+
+
+def clear_translation_cache() -> None:
+    """Discard translations held in this process's memory."""
+    with _cache_lock:
+        _cache.clear()
+
+
+def _cache_get(key: tuple[str, str, str]) -> str | None:
+    with _cache_lock:
+        entry = _cache.get(key)
+        if entry is None:
+            return None
+        timestamp, value = entry
+        if time.monotonic() - timestamp >= CACHE_TTL:
+            del _cache[key]
+            return None
+        _cache.move_to_end(key)
+        return value
+
+
+def _cache_put(key: tuple[str, str, str], value: str) -> None:
+    if len(key[0].encode("utf-8")) + len(value.encode("utf-8")) > CACHE_MAX_ENTRY_BYTES:
+        return
+    with _cache_lock:
+        _cache[key] = (time.monotonic(), value)
+        _cache.move_to_end(key)
+        while len(_cache) > CACHE_MAX_ENTRIES:
+            _cache.popitem(last=False)
+
+
+def _split_chunks(value: str, limit: int) -> Result[list[_Chunk], TranslationError]:
+    if limit <= 0:
+        return Err(TranslationError("invalid_input", "Giới hạn dịch phải lớn hơn 0."))
+    value = value.strip()
+    chunks: list[_Chunk] = []
+    start = 0
+    while start < len(value):
+        end = start
+        size = 0
+        word_boundary = sentence_boundary = paragraph_boundary = None
+        while end < len(value):
+            size += len(value[end].encode("utf-8"))
+            if size > limit:
+                break
+            if value[end].isspace() and end > start and not value[end - 1].isspace():
+                word_boundary = end
+                if value[end - 1] in ".!?。！？":
+                    last_word = value[max(start, end - 20) : end].rsplit(None, 1)[-1]
+                    if last_word.lower().rstrip(".") not in _ABBREVIATIONS:
+                        sentence_boundary = end
+                if _PARAGRAPH_BREAK.match(value, end):
+                    paragraph_boundary = end
+            end += 1
+        if end == len(value):
+            chunks.append(_Chunk(value[start:], ""))
+            break
+        boundary = paragraph_boundary or sentence_boundary or word_boundary
+        if boundary is None:
+            return Err(
+                TranslationError(
+                    "invalid_input", "Văn bản chứa một từ quá dài để dịch."
+                )
+            )
+        next_start = boundary
+        while next_start < len(value) and value[next_start].isspace():
+            next_start += 1
+        chunks.append(_Chunk(value[start:boundary], value[boundary:next_start]))
+        start = next_start
+    return Ok(chunks)
+
+
+def split_text(
+    value: str, limit: int = GOOGLE_CHUNK_BYTES
+) -> Result[list[str], TranslationError]:
+    """Split at paragraphs or sentences before words, respecting UTF-8 bytes."""
+    chunks = _split_chunks(value, limit)
+    if isinstance(chunks, Err):
+        return chunks
+    return Ok([chunk.text for chunk in chunks.value])
+
+
+def mymemory_code(code: str) -> Result[str, TranslationError]:
+    from deep_translator.constants import MY_MEMORY_LANGUAGES_TO_CODES
+
+    values = set(MY_MEMORY_LANGUAGES_TO_CODES.values())
+    if code in values:
+        return Ok(code)
+    regional = REGIONAL_CODES.get(code.lower())
+    if regional in values:
+        return Ok(regional)
+    matches = sorted(
+        value for value in values if value.lower().startswith(f"{code.lower()}-")
+    )
+    if matches:
+        return Ok(matches[0])
+    return Err(
+        TranslationError(
+            "unsupported_language", f"MyMemory không hỗ trợ mã ngôn ngữ: {code}"
+        )
+    )
+
+
+def translate_mymemory(
+    value: str, source: str, target: str, *, session: requests.Session | None = None
+) -> Result[str, TranslationError]:
+    if source == target:
+        return Ok(value)
+    source_code = mymemory_code(source)
+    if isinstance(source_code, Err):
+        return source_code
+    target_code = mymemory_code(target)
+    if isinstance(target_code, Err):
+        return target_code
+    try:
+        response = (session.get if session is not None else requests.get)(
+            "https://api.mymemory.translated.net/get",
+            params={"q": value, "langpair": f"{source_code.value}|{target_code.value}"},
+            timeout=(5, 15),
+        )
+        response.raise_for_status()
+    except requests.RequestException as exc:
+        return Err(TranslationError("request", f"MyMemory: {exc}"))
+    try:
+        data = response.json()
+    except ValueError:
+        return Err(TranslationError("response", "MyMemory trả về JSON không hợp lệ."))
+    if not isinstance(data, dict):
+        return Err(
+            TranslationError("response", "MyMemory trả về dữ liệu không hợp lệ.")
+        )
+    if data.get("responseStatus") != 200:
+        return Err(
+            TranslationError(
+                "response", f"MyMemory: {data.get('responseDetails', 'lỗi dịch')}"
+            )
+        )
+    response_data = data.get("responseData")
+    translated = (
+        response_data.get("translatedText") if isinstance(response_data, dict) else None
+    )
+    if not isinstance(translated, str) or not translated.strip():
+        return Err(TranslationError("response", "MyMemory không trả về bản dịch."))
+    return Ok(translated)
+
+
+def _google_trans_new(
+    source_text: str,
+    source_lang: str = "auto",
+    target_lang: str = "en",
+    *,
+    session: requests.Session | None = None,
+) -> Result[str, TranslationError]:
+    """Call the legacy utility's JSON endpoint and preserve every segment."""
+    if not source_text.strip():
+        return Err(TranslationError("invalid_input", "Văn bản đầu vào trống."))
+    if source_lang == target_lang:
+        return Ok(source_text)
+    try:
+        response = (session.get if session is not None else requests.get)(
+            GOOGLE_NEW_URL,
+            params={
+                "params.client": "gtx",
+                "query.source_language": source_lang,
+                "query.target_language": target_lang,
+                "query.display_language": "en-US",
+                "data_types": "TRANSLATION",
+                "key": os.environ.get("SONIFY_GOOGLE_NEW_API_KEY", GOOGLE_NEW_API_KEY),
+                "query.text": source_text,
+            },
+            headers={
+                "Accept": "application/json",
+                "User-Agent": "Mozilla/5.0",
+            },
+            timeout=(5, 15),
+        )
+        response.raise_for_status()
+    except requests.RequestException as exc:
+        # RequestException strings may contain the URL, input text and API key.
+        status = exc.response.status_code if exc.response is not None else None
+        detail = f"HTTP {status}" if status is not None else type(exc).__name__
+        return Err(TranslationError("request", f"Google JSON: {detail}"))
+    try:
+        data = response.json()
+    except ValueError:
+        return Err(
+            TranslationError("response", "Google JSON trả về JSON không hợp lệ.")
+        )
+    segments: list[str] = []
+    if isinstance(data, dict):
+        translated = data.get("translation")
+        if isinstance(translated, str):
+            segments = [translated]
+        elif isinstance(translated, list) and all(
+            isinstance(p, str) for p in translated
+        ):
+            segments = translated
+        elif isinstance(data.get("sentences"), list):
+            for sentence in data["sentences"]:
+                if not isinstance(sentence, dict) or not isinstance(
+                    sentence.get("trans"), str
+                ):
+                    return Err(
+                        TranslationError(
+                            "response", "Google JSON trả về đoạn dịch không hợp lệ."
+                        )
+                    )
+                segments.append(sentence["trans"])
+    elif isinstance(data, list) and data and isinstance(data[0], list):
+        for segment in data[0]:
+            if (
+                not isinstance(segment, list)
+                or not segment
+                or not isinstance(segment[0], str)
+            ):
+                return Err(
+                    TranslationError(
+                        "response", "Google JSON trả về đoạn dịch không hợp lệ."
+                    )
+                )
+            segments.append(segment[0])
+    result = "".join(segments)
+    if not result.strip():
+        return Err(
+            TranslationError("response", "Google JSON không trả về bản dịch hợp lệ.")
+        )
+    return Ok(result)
+
+
+def translate_google(
+    value: str, source: str, target: str, *, session: requests.Session | None = None
+) -> Result[str, TranslationError]:
+    """Try Google's JSON endpoint before falling back to the mobile page."""
+    primary = _google_trans_new(value, source, target, session=session)
+    if isinstance(primary, Ok):
+        return primary
+    LOGGER.warning(
+        "translation provider=google-json fallback=google-mobile code=%s",
+        primary.error.code,
+    )
+    fallback = _translate_google_mobile(value, source, target, session=session)
+    if isinstance(fallback, Ok):
+        return fallback
+    return Err(
+        TranslationError(
+            fallback.error.code,
+            f"{primary.error}; {fallback.error}",
+        )
+    )
+
+
+def _translate_google_mobile(
+    value: str, source: str, target: str, *, session: requests.Session | None = None
+) -> Result[str, TranslationError]:
+    from bs4 import BeautifulSoup
+
+    if source == target:
+        return Ok(value)
+    try:
+        response = (session.get if session is not None else requests.get)(
+            "https://translate.google.com/m",
+            params={"q": value, "sl": source, "tl": target},
+            timeout=(5, 15),
+        )
+        response.raise_for_status()
+    except requests.RequestException as exc:
+        return Err(TranslationError("request", f"Google: {exc}"))
+    soup = BeautifulSoup(response.text, "html.parser")
+    element = soup.select_one("div.t0, div.result-container")
+    if element is None:
+        return Err(TranslationError("response", "Google không trả về bản dịch."))
+    translated = element.get_text().strip()
+    if not translated:
+        return Err(TranslationError("response", "Google trả về bản dịch trống."))
+    return Ok(translated)
+
+
+def _detect_source(value: str) -> str:
+    from langdetect import DetectorFactory, detect
+    from langdetect.lang_detect_exception import LangDetectException
+
+    DetectorFactory.seed = 0
+    try:
+        return detect(value)
+    except LangDetectException:
+        return "auto"
+
+
+def _translate_parts(
+    value: str,
+    source: str,
+    target: str,
+    session: requests.Session,
+    cancelled: threading.Event | None = None,
+) -> Result[str, TranslationError]:
+    chunks = _split_chunks(value, GOOGLE_CHUNK_BYTES)
+    if isinstance(chunks, Err):
+        return chunks
+    LOGGER.debug(
+        "translation chunks=%d source=%s target=%s", len(chunks.value), source, target
+    )
+    parts: list[str] = []
+    fallback_source = source
+    for chunk in chunks.value:
+        if cancelled is not None and cancelled.is_set():
+            return Err(TranslationError("cancelled", "Đã hủy dịch."))
+        result = translate_google(chunk.text, source, target, session=session)
+        if isinstance(result, Err):
+            LOGGER.warning("translation fallback=mymemory code=%s", result.error.code)
+            google_error = result.error
+            if fallback_source == "auto":
+                fallback_source = _detect_source(value)
+            fallback_chunks = _split_chunks(chunk.text, MYMEMORY_CHUNK_BYTES)
+            if isinstance(fallback_chunks, Err):
+                return fallback_chunks
+            fallback_parts: list[str] = []
+            for small_chunk in fallback_chunks.value:
+                if cancelled is not None and cancelled.is_set():
+                    return Err(TranslationError("cancelled", "Đã hủy dịch."))
+                fallback = translate_mymemory(
+                    small_chunk.text, fallback_source, target, session=session
+                )
+                if isinstance(fallback, Err):
+                    return Err(
+                        TranslationError(
+                            "providers",
+                            "Cả hai dịch vụ dịch đều thất bại: "
+                            f"Google: {google_error}; "
+                            f"MyMemory: {fallback.error}",
+                        )
+                    )
+                fallback_parts.append(fallback.value + small_chunk.separator)
+            result = Ok("".join(fallback_parts))
+        parts.append(result.value + chunk.separator)
+    translated = "".join(parts)
+    if not translated.strip():
+        return Err(TranslationError("response", "Dịch vụ dịch không trả về nội dung."))
+    return Ok(translated)
+
+
+def _translate(
+    value: str,
+    target: str,
+    source: str = "auto",
+    cancelled: threading.Event | None = None,
+) -> Result[str, TranslationError]:
+    """Use Google with server detection; fall back only for failed chunks."""
+    if not value.strip():
+        return Err(TranslationError("invalid_input", "Văn bản đầu vào trống."))
+    if cancelled is not None and cancelled.is_set():
+        return Err(TranslationError("cancelled", "Đã hủy dịch."))
+    if source == target:
+        return Ok(value)
+    key = (value, source, target)
+    cached = _cache_get(key)
+    if cached is not None:
+        LOGGER.debug("translation cache=hit")
+        return Ok(cached)
+    with requests.Session() as session:
+        result = _translate_parts(value, source, target, session, cancelled)
+    if isinstance(result, Ok):
+        _cache_put(key, result.value)
+    return result
+
+
+def translate(
+    value: str,
+    target: str,
+    source: str = "auto",
+    *,
+    cancelled: threading.Event | None = None,
+) -> Result[str, TranslationError]:
+    """Translate with cancellation between requests and stage diagnostics."""
+    with stage("translation"):
+        result = _translate(value, target, source, cancelled)
+    if isinstance(result, Err):
+        LOGGER.warning("translation failed code=%s", result.error.code)
+    return result

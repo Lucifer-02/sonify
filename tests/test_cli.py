@@ -1,0 +1,178 @@
+import contextlib
+import io
+import os
+import sys
+import unittest
+from importlib.metadata import version
+from unittest.mock import patch
+
+from sonify import cli
+from sonify.core import translator
+from sonify.core.errors import SonifyError
+from sonify.core.result import Err, Ok
+from sonify.platform import selection as extract_text
+from sonify.platform.hotkey import install_hotkey
+
+
+class EngineCliTests(unittest.TestCase):
+    def test_version_matches_package_metadata(self):
+        output = io.StringIO()
+        with (
+            patch.object(sys, "argv", ["sonify", "--version"]),
+            contextlib.redirect_stdout(output),
+            self.assertRaises(SystemExit) as raised,
+        ):
+            cli.main()
+        self.assertEqual(raised.exception.code, 0)
+        self.assertEqual(output.getvalue(), f"sonify {version('sonify')}\n")
+
+    def test_speak_text_passes_engine_name_to_audio(self):
+        for engine in ("fast-tts", "gtts", "piper", "auto"):
+            with (
+                self.subTest(engine=engine),
+                patch.object(
+                    sys,
+                    "argv",
+                    [
+                        "sonify",
+                        "--speak-text",
+                        "Xin chào",
+                        "--tts-engine",
+                        engine,
+                        "--fast-tts-jobs",
+                        "16",
+                    ],
+                ),
+                patch("sonify.cli.audio.speak") as speak,
+            ):
+                cli.main()
+                self.assertEqual(speak.call_args.args[3], engine)
+                self.assertEqual(speak.call_args.kwargs["fast_tts_jobs"], 16)
+
+    def test_toggle_sends_engine_name_to_daemon(self):
+        with (
+            patch.object(
+                sys,
+                "argv",
+                [
+                    "sonify",
+                    "--toggle",
+                    "--tts-engine",
+                    "gtts",
+                    "--fast-tts-jobs",
+                    "12",
+                ],
+            ),
+            patch("sonify.platform.background.send", return_value="started") as send,
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            cli.main()
+        request = send.call_args.args[0]
+        self.assertEqual(request["tts_engine"], "gtts")
+        self.assertEqual(request["fast_tts_jobs"], "12")
+
+    def test_rejects_online_and_offline_as_engine_names(self):
+        for name in ("online", "offline"):
+            with (
+                self.subTest(name=name),
+                patch.object(sys, "argv", ["sonify", "--tts-engine", name]),
+                contextlib.redirect_stderr(io.StringIO()),
+                self.assertRaises(SystemExit) as raised,
+            ):
+                cli.main()
+            self.assertEqual(raised.exception.code, 2)
+
+    @patch.dict(os.environ, {"XDG_CURRENT_DESKTOP": "GNOME"})
+    @patch("sonify.platform.hotkey.gsettings", return_value="[]")
+    def test_hotkey_persists_engine_name(self, gsettings):
+        with contextlib.redirect_stdout(io.StringIO()):
+            install_hotkey(
+                "<Control><Alt>s", "vi", "auto", "piper", None, 2.0, fast_tts_jobs=16
+            )
+        command_call = next(
+            call
+            for call in gsettings.call_args_list
+            if len(call.args) >= 3 and call.args[2] == "command"
+        )
+        self.assertIn("--tts-engine piper", command_call.args[3])
+        self.assertIn("--fast-tts-jobs 16", command_call.args[3])
+
+
+class SelectionTests(unittest.TestCase):
+    @patch.dict(os.environ, {"DISPLAY": ":1"})
+    @patch("sonify.platform.selection.shutil.which", return_value="/usr/bin/xclip")
+    @patch("sonify.platform.selection.subprocess.run")
+    def test_reads_primary_selection_without_touching_clipboard(self, run, _which):
+        run.return_value.stdout = "  Hello world  "
+        self.assertEqual(extract_text.selected_text(), "Hello world")
+        self.assertEqual(
+            run.call_args.args[0], ["xclip", "-selection", "primary", "-out"]
+        )
+
+    @patch.dict(os.environ, {"DISPLAY": ":1"})
+    @patch("sonify.platform.selection.shutil.which", return_value="/usr/bin/xclip")
+    @patch("sonify.platform.selection.subprocess.run")
+    def test_rejects_empty_selection(self, run, _which):
+        run.return_value.stdout = "  "
+        with self.assertRaises(SonifyError):
+            extract_text.selected_text()
+
+
+class TranslationTests(unittest.TestCase):
+    def setUp(self):
+        translator.clear_translation_cache()
+
+    def test_splits_long_text_without_losing_words(self):
+        value = "one two three four"
+        self.assertEqual(
+            translator.split_text(value, limit=9), Ok(["one two", "three", "four"])
+        )
+
+    def test_rejects_oversized_word(self):
+        result = translator.split_text("a" * 11, limit=10)
+        self.assertIsInstance(result, Err)
+
+    def test_splits_multibyte_text_by_utf8_size(self):
+        self.assertEqual(
+            translator.split_text("chào bạn", limit=6), Ok(["chào", "bạn"])
+        )
+
+    @patch("sonify.core.translator.translate_mymemory")
+    @patch("sonify.core.translator.translate_google", return_value=Ok("Xin chào"))
+    def test_uses_google_primary_translator(self, google, memory):
+        self.assertEqual(translator.translate("Hello", "vi", "en"), Ok("Xin chào"))
+        self.assertEqual(google.call_args.args, ("Hello", "en", "vi"))
+        memory.assert_not_called()
+
+    @patch("sonify.core.translator.translate_mymemory", return_value=Ok("Xin chào"))
+    @patch(
+        "sonify.core.translator.translate_google",
+        return_value=Err(translator.TranslationError("request", "unavailable")),
+    )
+    def test_falls_back_when_primary_fails(self, google, memory):
+        self.assertEqual(translator.translate("Hello", "vi", "en"), Ok("Xin chào"))
+        self.assertEqual(memory.call_args.args, ("Hello", "en", "vi"))
+
+    @patch("requests.get")
+    def test_mymemory_checks_response_status_and_timeout(self, get):
+        get.return_value.json.return_value = {
+            "responseStatus": 403,
+            "responseDetails": "quota exceeded",
+        }
+        result = translator.translate_mymemory("Hello", "en", "vi")
+        self.assertIsInstance(result, Err)
+        assert isinstance(result, Err)
+        self.assertIn("quota exceeded", result.error.message)
+        self.assertEqual(get.call_args.kwargs["timeout"], (5, 15))
+
+    @patch("requests.get")
+    def test_google_extracts_translation_with_timeout(self, get):
+        get.return_value.text = '<div class="result-container">Xin chào</div>'
+        self.assertEqual(
+            translator.translate_google("Hello", "en", "vi"), Ok("Xin chào")
+        )
+        self.assertEqual(get.call_args.kwargs["timeout"], (5, 15))
+
+
+if __name__ == "__main__":
+    unittest.main()

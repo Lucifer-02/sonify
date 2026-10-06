@@ -1,0 +1,765 @@
+{
+  "rounds": 5,
+  "translation_cache": "cleared before every Sonify translation",
+  "order": "alternated each round; no separate warmup",
+  "excluded": [
+    "selection",
+    "CLI startup",
+    "playback"
+  ],
+  "samples": {
+    "short": {
+      "characters": 28,
+      "text": "Hello world. This is a test."
+    },
+    "long": {
+      "characters": 1091,
+      "text": "Reading selected text should be quick and convenient. The application translates the text into Vietnamese before speaking it. We measure translation and speech synthesis separately. Reading selected text should be quick and convenient. The application translates the text into Vietnamese before speaking it. We measure translation and speech synthesis separately. Reading selected text should be quick and convenient. The application translates the text into Vietnamese before speaking it. We measure translation and speech synthesis separately. Reading selected text should be quick and convenient. The application translates the text into Vietnamese before speaking it. We measure translation and speech synthesis separately. Reading selected text should be quick and convenient. The application translates the text into Vietnamese before speaking it. We measure translation and speech synthesis separately. Reading selected text should be quick and convenient. The application translates the text into Vietnamese before speaking it. We measure translation and speech synthesis separately."
+    },
+    "paragraphs": {
+      "characters": 1138,
+      "text": "The application translates the text before speaking it.\n\nThe application translates the text before speaking it.\n\nThe application translates the text before speaking it.\n\nThe application translates the text before speaking it.\n\nThe application translates the text before speaking it.\n\nThe application translates the text before speaking it.\n\nThe application translates the text before speaking it.\n\nThe application translates the text before speaking it.\n\nThe application translates the text before speaking it.\n\nThe application translates the text before speaking it.\n\nThe application translates the text before speaking it.\n\nThe application translates the text before speaking it.\n\nThe application translates the text before speaking it.\n\nThe application translates the text before speaking it.\n\nThe application translates the text before speaking it.\n\nThe application translates the text before speaking it.\n\nThe application translates the text before speaking it.\n\nThe application translates the text before speaking it.\n\nThe application translates the text before speaking it.\n\nThe application translates the text before speaking it."
+    }
+  },
+  "summary": [
+    {
+      "sample": "short",
+      "stage": "translation",
+      "engine": "legacy",
+      "successful_rounds": 5,
+      "failed_rounds": 0,
+      "median_seconds": 0.143313,
+      "min_seconds": 0.13648,
+      "max_seconds": 0.39117
+    },
+    {
+      "sample": "short",
+      "stage": "translation",
+      "engine": "sonify",
+      "successful_rounds": 5,
+      "failed_rounds": 0,
+      "median_seconds": 0.13099,
+      "min_seconds": 0.123658,
+      "max_seconds": 0.234133
+    },
+    {
+      "sample": "short",
+      "stage": "tts",
+      "engine": "legacy",
+      "successful_rounds": 5,
+      "failed_rounds": 0,
+      "median_seconds": 0.26758,
+      "min_seconds": 0.22003,
+      "max_seconds": 0.297107
+    },
+    {
+      "sample": "short",
+      "stage": "tts",
+      "engine": "sonify",
+      "successful_rounds": 5,
+      "failed_rounds": 0,
+      "median_seconds": 0.222626,
+      "min_seconds": 0.205792,
+      "max_seconds": 1.205858
+    },
+    {
+      "sample": "long",
+      "stage": "translation",
+      "engine": "legacy",
+      "successful_rounds": 5,
+      "failed_rounds": 0,
+      "median_seconds": 0.152473,
+      "min_seconds": 0.134514,
+      "max_seconds": 0.404984
+    },
+    {
+      "sample": "long",
+      "stage": "translation",
+      "engine": "sonify",
+      "successful_rounds": 5,
+      "failed_rounds": 0,
+      "median_seconds": 0.180992,
+      "min_seconds": 0.129828,
+      "max_seconds": 0.211127
+    },
+    {
+      "sample": "long",
+      "stage": "tts",
+      "engine": "legacy",
+      "successful_rounds": 5,
+      "failed_rounds": 0,
+      "median_seconds": 1.221101,
+      "min_seconds": 0.566179,
+      "max_seconds": 7.955568
+    },
+    {
+      "sample": "long",
+      "stage": "tts",
+      "engine": "sonify",
+      "successful_rounds": 5,
+      "failed_rounds": 0,
+      "median_seconds": 0.53068,
+      "min_seconds": 0.509755,
+      "max_seconds": 1.381884
+    },
+    {
+      "sample": "paragraphs",
+      "stage": "translation",
+      "engine": "legacy",
+      "successful_rounds": 5,
+      "failed_rounds": 0,
+      "median_seconds": 0.176297,
+      "min_seconds": 0.142472,
+      "max_seconds": 0.418866
+    },
+    {
+      "sample": "paragraphs",
+      "stage": "translation",
+      "engine": "sonify",
+      "successful_rounds": 5,
+      "failed_rounds": 0,
+      "median_seconds": 0.136731,
+      "min_seconds": 0.129946,
+      "max_seconds": 0.342651
+    },
+    {
+      "sample": "paragraphs",
+      "stage": "tts",
+      "engine": "legacy",
+      "successful_rounds": 5,
+      "failed_rounds": 0,
+      "median_seconds": 0.738203,
+      "min_seconds": 0.427372,
+      "max_seconds": 1.166517
+    },
+    {
+      "sample": "paragraphs",
+      "stage": "tts",
+      "engine": "sonify",
+      "successful_rounds": 5,
+      "failed_rounds": 0,
+      "median_seconds": 0.699509,
+      "min_seconds": 0.456845,
+      "max_seconds": 2.127431
+    }
+  ],
+  "comparisons": [
+    {
+      "sample": "short",
+      "round": 1,
+      "translations_equal": true
+    },
+    {
+      "sample": "short",
+      "round": 2,
+      "translations_equal": true
+    },
+    {
+      "sample": "short",
+      "round": 3,
+      "translations_equal": true
+    },
+    {
+      "sample": "short",
+      "round": 4,
+      "translations_equal": true
+    },
+    {
+      "sample": "short",
+      "round": 5,
+      "translations_equal": true
+    },
+    {
+      "sample": "long",
+      "round": 1,
+      "translations_equal": true
+    },
+    {
+      "sample": "long",
+      "round": 2,
+      "translations_equal": true
+    },
+    {
+      "sample": "long",
+      "round": 3,
+      "translations_equal": true
+    },
+    {
+      "sample": "long",
+      "round": 4,
+      "translations_equal": true
+    },
+    {
+      "sample": "long",
+      "round": 5,
+      "translations_equal": true
+    },
+    {
+      "sample": "paragraphs",
+      "round": 1,
+      "translations_equal": false
+    },
+    {
+      "sample": "paragraphs",
+      "round": 2,
+      "translations_equal": false
+    },
+    {
+      "sample": "paragraphs",
+      "round": 3,
+      "translations_equal": false
+    },
+    {
+      "sample": "paragraphs",
+      "round": 4,
+      "translations_equal": false
+    },
+    {
+      "sample": "paragraphs",
+      "round": 5,
+      "translations_equal": false
+    }
+  ],
+  "measurements": [
+    {
+      "sample": "short",
+      "stage": "translation",
+      "engine": "legacy",
+      "round": 1,
+      "seconds": 0.137006,
+      "output_length": 39,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "stage": "translation",
+      "engine": "sonify",
+      "round": 1,
+      "seconds": 0.183282,
+      "output_length": 39,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "stage": "translation",
+      "engine": "sonify",
+      "round": 2,
+      "seconds": 0.13099,
+      "output_length": 39,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "stage": "translation",
+      "engine": "legacy",
+      "round": 2,
+      "seconds": 0.13648,
+      "output_length": 39,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "stage": "translation",
+      "engine": "legacy",
+      "round": 3,
+      "seconds": 0.143313,
+      "output_length": 39,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "stage": "translation",
+      "engine": "sonify",
+      "round": 3,
+      "seconds": 0.128086,
+      "output_length": 39,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "stage": "translation",
+      "engine": "sonify",
+      "round": 4,
+      "seconds": 0.234133,
+      "output_length": 39,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "stage": "translation",
+      "engine": "legacy",
+      "round": 4,
+      "seconds": 0.184936,
+      "output_length": 39,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "stage": "translation",
+      "engine": "legacy",
+      "round": 5,
+      "seconds": 0.39117,
+      "output_length": 39,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "stage": "translation",
+      "engine": "sonify",
+      "round": 5,
+      "seconds": 0.123658,
+      "output_length": 39,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "stage": "tts",
+      "engine": "legacy",
+      "round": 1,
+      "seconds": 0.297107,
+      "output_length": 27648,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "stage": "tts",
+      "engine": "sonify",
+      "round": 1,
+      "seconds": 0.216,
+      "output_length": 27648,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "stage": "tts",
+      "engine": "sonify",
+      "round": 2,
+      "seconds": 0.250437,
+      "output_length": 27648,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "stage": "tts",
+      "engine": "legacy",
+      "round": 2,
+      "seconds": 0.224741,
+      "output_length": 27648,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "stage": "tts",
+      "engine": "legacy",
+      "round": 3,
+      "seconds": 0.285542,
+      "output_length": 27648,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "stage": "tts",
+      "engine": "sonify",
+      "round": 3,
+      "seconds": 0.222626,
+      "output_length": 27648,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "stage": "tts",
+      "engine": "sonify",
+      "round": 4,
+      "seconds": 1.205858,
+      "output_length": 27648,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "stage": "tts",
+      "engine": "legacy",
+      "round": 4,
+      "seconds": 0.26758,
+      "output_length": 27648,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "stage": "tts",
+      "engine": "legacy",
+      "round": 5,
+      "seconds": 0.22003,
+      "output_length": 27648,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "stage": "tts",
+      "engine": "sonify",
+      "round": 5,
+      "seconds": 0.205792,
+      "output_length": 27648,
+      "error": null
+    },
+    {
+      "sample": "long",
+      "stage": "translation",
+      "engine": "legacy",
+      "round": 1,
+      "seconds": 0.404984,
+      "output_length": 1127,
+      "error": null
+    },
+    {
+      "sample": "long",
+      "stage": "translation",
+      "engine": "sonify",
+      "round": 1,
+      "seconds": 0.211127,
+      "output_length": 1127,
+      "error": null
+    },
+    {
+      "sample": "long",
+      "stage": "translation",
+      "engine": "sonify",
+      "round": 2,
+      "seconds": 0.180992,
+      "output_length": 1127,
+      "error": null
+    },
+    {
+      "sample": "long",
+      "stage": "translation",
+      "engine": "legacy",
+      "round": 2,
+      "seconds": 0.13693,
+      "output_length": 1127,
+      "error": null
+    },
+    {
+      "sample": "long",
+      "stage": "translation",
+      "engine": "legacy",
+      "round": 3,
+      "seconds": 0.18216,
+      "output_length": 1127,
+      "error": null
+    },
+    {
+      "sample": "long",
+      "stage": "translation",
+      "engine": "sonify",
+      "round": 3,
+      "seconds": 0.208168,
+      "output_length": 1127,
+      "error": null
+    },
+    {
+      "sample": "long",
+      "stage": "translation",
+      "engine": "sonify",
+      "round": 4,
+      "seconds": 0.129828,
+      "output_length": 1127,
+      "error": null
+    },
+    {
+      "sample": "long",
+      "stage": "translation",
+      "engine": "legacy",
+      "round": 4,
+      "seconds": 0.152473,
+      "output_length": 1127,
+      "error": null
+    },
+    {
+      "sample": "long",
+      "stage": "translation",
+      "engine": "legacy",
+      "round": 5,
+      "seconds": 0.134514,
+      "output_length": 1127,
+      "error": null
+    },
+    {
+      "sample": "long",
+      "stage": "translation",
+      "engine": "sonify",
+      "round": 5,
+      "seconds": 0.13309,
+      "output_length": 1127,
+      "error": null
+    },
+    {
+      "sample": "long",
+      "stage": "tts",
+      "engine": "legacy",
+      "round": 1,
+      "seconds": 1.221101,
+      "output_length": 658944,
+      "error": null
+    },
+    {
+      "sample": "long",
+      "stage": "tts",
+      "engine": "sonify",
+      "round": 1,
+      "seconds": 1.381884,
+      "output_length": 657792,
+      "error": null
+    },
+    {
+      "sample": "long",
+      "stage": "tts",
+      "engine": "sonify",
+      "round": 2,
+      "seconds": 0.53068,
+      "output_length": 657792,
+      "error": null
+    },
+    {
+      "sample": "long",
+      "stage": "tts",
+      "engine": "legacy",
+      "round": 2,
+      "seconds": 0.566179,
+      "output_length": 659328,
+      "error": null
+    },
+    {
+      "sample": "long",
+      "stage": "tts",
+      "engine": "legacy",
+      "round": 3,
+      "seconds": 7.955568,
+      "output_length": 659136,
+      "error": null
+    },
+    {
+      "sample": "long",
+      "stage": "tts",
+      "engine": "sonify",
+      "round": 3,
+      "seconds": 0.526923,
+      "output_length": 657792,
+      "error": null
+    },
+    {
+      "sample": "long",
+      "stage": "tts",
+      "engine": "sonify",
+      "round": 4,
+      "seconds": 0.587258,
+      "output_length": 657792,
+      "error": null
+    },
+    {
+      "sample": "long",
+      "stage": "tts",
+      "engine": "legacy",
+      "round": 4,
+      "seconds": 1.506797,
+      "output_length": 659520,
+      "error": null
+    },
+    {
+      "sample": "long",
+      "stage": "tts",
+      "engine": "legacy",
+      "round": 5,
+      "seconds": 0.580397,
+      "output_length": 659136,
+      "error": null
+    },
+    {
+      "sample": "long",
+      "stage": "tts",
+      "engine": "sonify",
+      "round": 5,
+      "seconds": 0.509755,
+      "output_length": 657792,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "stage": "translation",
+      "engine": "legacy",
+      "round": 1,
+      "seconds": 0.152455,
+      "output_length": 776,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "stage": "translation",
+      "engine": "sonify",
+      "round": 1,
+      "seconds": 0.134553,
+      "output_length": 888,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "stage": "translation",
+      "engine": "sonify",
+      "round": 2,
+      "seconds": 0.136731,
+      "output_length": 888,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "stage": "translation",
+      "engine": "legacy",
+      "round": 2,
+      "seconds": 0.176297,
+      "output_length": 776,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "stage": "translation",
+      "engine": "legacy",
+      "round": 3,
+      "seconds": 0.418866,
+      "output_length": 776,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "stage": "translation",
+      "engine": "sonify",
+      "round": 3,
+      "seconds": 0.144322,
+      "output_length": 888,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "stage": "translation",
+      "engine": "sonify",
+      "round": 4,
+      "seconds": 0.342651,
+      "output_length": 888,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "stage": "translation",
+      "engine": "legacy",
+      "round": 4,
+      "seconds": 0.142472,
+      "output_length": 776,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "stage": "translation",
+      "engine": "legacy",
+      "round": 5,
+      "seconds": 0.191181,
+      "output_length": 776,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "stage": "translation",
+      "engine": "sonify",
+      "round": 5,
+      "seconds": 0.129946,
+      "output_length": 888,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "stage": "tts",
+      "engine": "legacy",
+      "round": 1,
+      "seconds": 0.738203,
+      "output_length": 466944,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "stage": "tts",
+      "engine": "sonify",
+      "round": 1,
+      "seconds": 0.805161,
+      "output_length": 465216,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "stage": "tts",
+      "engine": "sonify",
+      "round": 2,
+      "seconds": 0.699509,
+      "output_length": 465216,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "stage": "tts",
+      "engine": "legacy",
+      "round": 2,
+      "seconds": 0.518661,
+      "output_length": 466944,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "stage": "tts",
+      "engine": "legacy",
+      "round": 3,
+      "seconds": 0.427372,
+      "output_length": 466944,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "stage": "tts",
+      "engine": "sonify",
+      "round": 3,
+      "seconds": 2.127431,
+      "output_length": 465216,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "stage": "tts",
+      "engine": "sonify",
+      "round": 4,
+      "seconds": 0.609298,
+      "output_length": 465216,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "stage": "tts",
+      "engine": "legacy",
+      "round": 4,
+      "seconds": 0.871207,
+      "output_length": 466944,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "stage": "tts",
+      "engine": "legacy",
+      "round": 5,
+      "seconds": 1.166517,
+      "output_length": 466944,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "stage": "tts",
+      "engine": "sonify",
+      "round": 5,
+      "seconds": 0.456845,
+      "output_length": 465216,
+      "error": null
+    }
+  ]
+}

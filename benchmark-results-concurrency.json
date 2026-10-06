@@ -1,0 +1,623 @@
+{
+  "rounds": 5,
+  "jobs": [
+    4,
+    8,
+    16
+  ],
+  "logging": "disabled",
+  "method": "Rotating engine order, same Vietnamese text; no separate warmup",
+  "excluded": [
+    "translation",
+    "selection",
+    "CLI startup",
+    "IPC",
+    "playback"
+  ],
+  "samples": {
+    "short": {
+      "text": "Xin ch\u00e0o th\u1ebf gi\u1edbi. \u0110\u00e2y l\u00e0 m\u1ed9t th\u1eed nghi\u1ec7m.",
+      "characters": 41
+    },
+    "paragraphs": {
+      "text": "\u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc.\n\n\u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc.\n\n\u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc.\n\n\u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc.\n\n\u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc.\n\n\u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc.\n\n\u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc.\n\n\u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc.\n\n\u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc.\n\n\u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc.\n\n\u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc.\n\n\u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc.\n\n\u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc.\n\n\u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc.\n\n\u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc.\n\n\u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc.\n\n\u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc.\n\n\u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc.\n\n\u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc.\n\n\u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc.",
+      "characters": 1178
+    },
+    "article": {
+      "text": "\u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc. \u1ee8ng d\u1ee5ng d\u1ecbch \u0111o\u1ea1n v\u0103n b\u1ea3n sang ti\u1ebfng Vi\u1ec7t tr\u01b0\u1edbc khi \u0111\u1ecdc.",
+      "characters": 4639
+    }
+  },
+  "summary": [
+    {
+      "sample": "short",
+      "variant": "legacy",
+      "successful_rounds": 5,
+      "failed_rounds": 0,
+      "median_seconds": 0.219799,
+      "min_seconds": 0.203033,
+      "max_seconds": 0.370702
+    },
+    {
+      "sample": "short",
+      "variant": "fast-tts-4",
+      "successful_rounds": 5,
+      "failed_rounds": 0,
+      "median_seconds": 0.233472,
+      "min_seconds": 0.208536,
+      "max_seconds": 0.27752
+    },
+    {
+      "sample": "short",
+      "variant": "fast-tts-8",
+      "successful_rounds": 5,
+      "failed_rounds": 0,
+      "median_seconds": 0.22581,
+      "min_seconds": 0.210401,
+      "max_seconds": 0.45878
+    },
+    {
+      "sample": "short",
+      "variant": "fast-tts-16",
+      "successful_rounds": 5,
+      "failed_rounds": 0,
+      "median_seconds": 0.224955,
+      "min_seconds": 0.200729,
+      "max_seconds": 0.284799
+    },
+    {
+      "sample": "paragraphs",
+      "variant": "legacy",
+      "successful_rounds": 5,
+      "failed_rounds": 0,
+      "median_seconds": 0.620384,
+      "min_seconds": 0.481905,
+      "max_seconds": 1.680495
+    },
+    {
+      "sample": "paragraphs",
+      "variant": "fast-tts-4",
+      "successful_rounds": 5,
+      "failed_rounds": 0,
+      "median_seconds": 0.645358,
+      "min_seconds": 0.530189,
+      "max_seconds": 1.562668
+    },
+    {
+      "sample": "paragraphs",
+      "variant": "fast-tts-8",
+      "successful_rounds": 5,
+      "failed_rounds": 0,
+      "median_seconds": 0.357066,
+      "min_seconds": 0.327209,
+      "max_seconds": 0.556668
+    },
+    {
+      "sample": "paragraphs",
+      "variant": "fast-tts-16",
+      "successful_rounds": 5,
+      "failed_rounds": 0,
+      "median_seconds": 0.38566,
+      "min_seconds": 0.355156,
+      "max_seconds": 0.937022
+    },
+    {
+      "sample": "article",
+      "variant": "legacy",
+      "successful_rounds": 5,
+      "failed_rounds": 0,
+      "median_seconds": 3.844034,
+      "min_seconds": 1.407927,
+      "max_seconds": 10.603575
+    },
+    {
+      "sample": "article",
+      "variant": "fast-tts-4",
+      "successful_rounds": 5,
+      "failed_rounds": 0,
+      "median_seconds": 3.12706,
+      "min_seconds": 2.639067,
+      "max_seconds": 4.743728
+    },
+    {
+      "sample": "article",
+      "variant": "fast-tts-8",
+      "successful_rounds": 5,
+      "failed_rounds": 0,
+      "median_seconds": 2.042774,
+      "min_seconds": 1.229618,
+      "max_seconds": 5.423199
+    },
+    {
+      "sample": "article",
+      "variant": "fast-tts-16",
+      "successful_rounds": 5,
+      "failed_rounds": 0,
+      "median_seconds": 2.80545,
+      "min_seconds": 0.579986,
+      "max_seconds": 23.038249
+    }
+  ],
+  "measurements": [
+    {
+      "sample": "short",
+      "variant": "legacy",
+      "round": 1,
+      "seconds": 0.370702,
+      "audio_bytes": 26688,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "variant": "fast-tts-4",
+      "round": 1,
+      "seconds": 0.27752,
+      "audio_bytes": 26688,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "variant": "fast-tts-8",
+      "round": 1,
+      "seconds": 0.27963,
+      "audio_bytes": 26688,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "variant": "fast-tts-16",
+      "round": 1,
+      "seconds": 0.241699,
+      "audio_bytes": 26688,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "variant": "fast-tts-4",
+      "round": 2,
+      "seconds": 0.237759,
+      "audio_bytes": 26688,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "variant": "fast-tts-8",
+      "round": 2,
+      "seconds": 0.45878,
+      "audio_bytes": 26688,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "variant": "fast-tts-16",
+      "round": 2,
+      "seconds": 0.224955,
+      "audio_bytes": 26688,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "variant": "legacy",
+      "round": 2,
+      "seconds": 0.219799,
+      "audio_bytes": 26688,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "variant": "fast-tts-8",
+      "round": 3,
+      "seconds": 0.22581,
+      "audio_bytes": 26688,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "variant": "fast-tts-16",
+      "round": 3,
+      "seconds": 0.200729,
+      "audio_bytes": 26688,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "variant": "legacy",
+      "round": 3,
+      "seconds": 0.234711,
+      "audio_bytes": 26688,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "variant": "fast-tts-4",
+      "round": 3,
+      "seconds": 0.208536,
+      "audio_bytes": 26688,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "variant": "fast-tts-16",
+      "round": 4,
+      "seconds": 0.284799,
+      "audio_bytes": 26688,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "variant": "legacy",
+      "round": 4,
+      "seconds": 0.203033,
+      "audio_bytes": 26688,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "variant": "fast-tts-4",
+      "round": 4,
+      "seconds": 0.210294,
+      "audio_bytes": 26688,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "variant": "fast-tts-8",
+      "round": 4,
+      "seconds": 0.215326,
+      "audio_bytes": 26688,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "variant": "legacy",
+      "round": 5,
+      "seconds": 0.214701,
+      "audio_bytes": 26688,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "variant": "fast-tts-4",
+      "round": 5,
+      "seconds": 0.233472,
+      "audio_bytes": 26688,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "variant": "fast-tts-8",
+      "round": 5,
+      "seconds": 0.210401,
+      "audio_bytes": 26688,
+      "error": null
+    },
+    {
+      "sample": "short",
+      "variant": "fast-tts-16",
+      "round": 5,
+      "seconds": 0.213311,
+      "audio_bytes": 26688,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "variant": "legacy",
+      "round": 1,
+      "seconds": 1.680495,
+      "audio_bytes": 662400,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "variant": "fast-tts-4",
+      "round": 1,
+      "seconds": 1.562668,
+      "audio_bytes": 659520,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "variant": "fast-tts-8",
+      "round": 1,
+      "seconds": 0.540173,
+      "audio_bytes": 659712,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "variant": "fast-tts-16",
+      "round": 1,
+      "seconds": 0.937022,
+      "audio_bytes": 660096,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "variant": "fast-tts-4",
+      "round": 2,
+      "seconds": 0.559788,
+      "audio_bytes": 659520,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "variant": "fast-tts-8",
+      "round": 2,
+      "seconds": 0.327209,
+      "audio_bytes": 660096,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "variant": "fast-tts-16",
+      "round": 2,
+      "seconds": 0.355156,
+      "audio_bytes": 659712,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "variant": "legacy",
+      "round": 2,
+      "seconds": 0.481905,
+      "audio_bytes": 662400,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "variant": "fast-tts-8",
+      "round": 3,
+      "seconds": 0.357066,
+      "audio_bytes": 659520,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "variant": "fast-tts-16",
+      "round": 3,
+      "seconds": 0.38566,
+      "audio_bytes": 659904,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "variant": "legacy",
+      "round": 3,
+      "seconds": 0.620384,
+      "audio_bytes": 662400,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "variant": "fast-tts-4",
+      "round": 3,
+      "seconds": 0.645358,
+      "audio_bytes": 659520,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "variant": "fast-tts-16",
+      "round": 4,
+      "seconds": 0.587911,
+      "audio_bytes": 660096,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "variant": "legacy",
+      "round": 4,
+      "seconds": 0.499,
+      "audio_bytes": 662400,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "variant": "fast-tts-4",
+      "round": 4,
+      "seconds": 0.530189,
+      "audio_bytes": 659712,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "variant": "fast-tts-8",
+      "round": 4,
+      "seconds": 0.556668,
+      "audio_bytes": 660096,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "variant": "legacy",
+      "round": 5,
+      "seconds": 0.628106,
+      "audio_bytes": 662400,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "variant": "fast-tts-4",
+      "round": 5,
+      "seconds": 1.112968,
+      "audio_bytes": 659904,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "variant": "fast-tts-8",
+      "round": 5,
+      "seconds": 0.333457,
+      "audio_bytes": 660096,
+      "error": null
+    },
+    {
+      "sample": "paragraphs",
+      "variant": "fast-tts-16",
+      "round": 5,
+      "seconds": 0.373132,
+      "audio_bytes": 659904,
+      "error": null
+    },
+    {
+      "sample": "article",
+      "variant": "legacy",
+      "round": 1,
+      "seconds": 1.407927,
+      "audio_bytes": 2649600,
+      "error": null
+    },
+    {
+      "sample": "article",
+      "variant": "fast-tts-4",
+      "round": 1,
+      "seconds": 3.12706,
+      "audio_bytes": 2638080,
+      "error": null
+    },
+    {
+      "sample": "article",
+      "variant": "fast-tts-8",
+      "round": 1,
+      "seconds": 1.607086,
+      "audio_bytes": 2639232,
+      "error": null
+    },
+    {
+      "sample": "article",
+      "variant": "fast-tts-16",
+      "round": 1,
+      "seconds": 0.579986,
+      "audio_bytes": 2638656,
+      "error": null
+    },
+    {
+      "sample": "article",
+      "variant": "fast-tts-4",
+      "round": 2,
+      "seconds": 2.639067,
+      "audio_bytes": 2638080,
+      "error": null
+    },
+    {
+      "sample": "article",
+      "variant": "fast-tts-8",
+      "round": 2,
+      "seconds": 1.229618,
+      "audio_bytes": 2638272,
+      "error": null
+    },
+    {
+      "sample": "article",
+      "variant": "fast-tts-16",
+      "round": 2,
+      "seconds": 5.013703,
+      "audio_bytes": 2639040,
+      "error": null
+    },
+    {
+      "sample": "article",
+      "variant": "legacy",
+      "round": 2,
+      "seconds": 10.603575,
+      "audio_bytes": 2649600,
+      "error": null
+    },
+    {
+      "sample": "article",
+      "variant": "fast-tts-8",
+      "round": 3,
+      "seconds": 5.423199,
+      "audio_bytes": 2638656,
+      "error": null
+    },
+    {
+      "sample": "article",
+      "variant": "fast-tts-16",
+      "round": 3,
+      "seconds": 23.038249,
+      "audio_bytes": 2639616,
+      "error": null
+    },
+    {
+      "sample": "article",
+      "variant": "legacy",
+      "round": 3,
+      "seconds": 3.844034,
+      "audio_bytes": 2649600,
+      "error": null
+    },
+    {
+      "sample": "article",
+      "variant": "fast-tts-4",
+      "round": 3,
+      "seconds": 3.209317,
+      "audio_bytes": 2638080,
+      "error": null
+    },
+    {
+      "sample": "article",
+      "variant": "fast-tts-16",
+      "round": 4,
+      "seconds": 2.80545,
+      "audio_bytes": 2638848,
+      "error": null
+    },
+    {
+      "sample": "article",
+      "variant": "legacy",
+      "round": 4,
+      "seconds": 4.89962,
+      "audio_bytes": 2649600,
+      "error": null
+    },
+    {
+      "sample": "article",
+      "variant": "fast-tts-4",
+      "round": 4,
+      "seconds": 4.743728,
+      "audio_bytes": 2638080,
+      "error": null
+    },
+    {
+      "sample": "article",
+      "variant": "fast-tts-8",
+      "round": 4,
+      "seconds": 2.539998,
+      "audio_bytes": 2637696,
+      "error": null
+    },
+    {
+      "sample": "article",
+      "variant": "legacy",
+      "round": 5,
+      "seconds": 3.634484,
+      "audio_bytes": 2649600,
+      "error": null
+    },
+    {
+      "sample": "article",
+      "variant": "fast-tts-4",
+      "round": 5,
+      "seconds": 2.77253,
+      "audio_bytes": 2638464,
+      "error": null
+    },
+    {
+      "sample": "article",
+      "variant": "fast-tts-8",
+      "round": 5,
+      "seconds": 2.042774,
+      "audio_bytes": 2638656,
+      "error": null
+    },
+    {
+      "sample": "article",
+      "variant": "fast-tts-16",
+      "round": 5,
+      "seconds": 2.348359,
+      "audio_bytes": 2638080,
+      "error": null
+    }
+  ]
+}
