@@ -38,6 +38,7 @@ def install_hotkey(
     fast_tts_bin: str | None = None,
     *,
     debug: bool = False,
+    record_selections: bool = False,
     fast_tts_jobs: int = tts.DEFAULT_FAST_TTS_JOBS,
 ) -> None:
     if "GNOME" not in os.environ.get("XDG_CURRENT_DESKTOP", "").upper():
@@ -47,6 +48,8 @@ def install_hotkey(
     shortcut = [str(Path(sys.argv[0]).resolve()), "--toggle", "--to", target]
     if debug:
         shortcut.append("--debug")
+    if record_selections:
+        shortcut.append("--record-selections")
     if engine != tts.DEFAULT_ENGINE:
         shortcut.extend(["--tts-engine", engine])
     if speed != tts.DEFAULT_SPEED:
@@ -62,9 +65,14 @@ def install_hotkey(
     if fast_tts_jobs != tts.DEFAULT_FAST_TTS_JOBS:
         shortcut.extend(["--fast-tts-jobs", str(fast_tts_jobs)])
     command = shlex.join(shortcut)
-    paths = ast.literal_eval(
-        gsettings("get", SHORTCUT_LIST_SCHEMA, "custom-keybindings")
-    )
+    raw_paths = gsettings("get", SHORTCUT_LIST_SCHEMA, "custom-keybindings")
+    # GVariant annotates empty string arrays as @as [].
+    try:
+        paths = ast.literal_eval(raw_paths.removeprefix("@as "))
+    except (SyntaxError, ValueError) as exc:
+        raise SonifyError("Không đọc được danh sách phím tắt GNOME.") from exc
+    if not isinstance(paths, list) or any(not isinstance(p, str) for p in paths):
+        raise SonifyError("Danh sách phím tắt GNOME không hợp lệ.")
     schema = f"{SHORTCUT_SCHEMA}:{SHORTCUT_PATH}"
     gsettings("set", schema, "name", "Sonify: dịch và đọc văn bản")
     gsettings("set", schema, "command", command)

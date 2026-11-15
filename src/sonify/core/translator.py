@@ -92,9 +92,8 @@ def _split_chunks(value: str, limit: int) -> Result[list[_Chunk], TranslationErr
         size = 0
         word_boundary = sentence_boundary = paragraph_boundary = None
         while end < len(value):
-            size += len(value[end].encode("utf-8"))
-            if size > limit:
-                break
+            # A separator may lie just outside the byte budget; the preceding
+            # text still fits and can be sent without that separator.
             if value[end].isspace() and end > start and not value[end - 1].isspace():
                 word_boundary = end
                 if value[end - 1] in ".!?。！？":
@@ -103,6 +102,9 @@ def _split_chunks(value: str, limit: int) -> Result[list[_Chunk], TranslationErr
                         sentence_boundary = end
                 if _PARAGRAPH_BREAK.match(value, end):
                     paragraph_boundary = end
+            size += len(value[end].encode("utf-8"))
+            if size > limit:
+                break
             end += 1
         if end == len(value):
             chunks.append(_Chunk(value[start:], ""))
@@ -280,10 +282,19 @@ def _google_trans_new(
 
 
 def translate_google(
-    value: str, source: str, target: str, *, session: requests.Session | None = None
+    value: str,
+    source: str,
+    target: str,
+    *,
+    session: requests.Session | None = None,
+    cancelled: threading.Event | None = None,
 ) -> Result[str, TranslationError]:
     """Try Google's JSON endpoint before falling back to the mobile page."""
+    if cancelled is not None and cancelled.is_set():
+        return Err(TranslationError("cancelled", "Đã hủy dịch."))
     primary = _google_trans_new(value, source, target, session=session)
+    if cancelled is not None and cancelled.is_set():
+        return Err(TranslationError("cancelled", "Đã hủy dịch."))
     if isinstance(primary, Ok):
         return primary
     LOGGER.warning(
@@ -291,6 +302,8 @@ def translate_google(
         primary.error.code,
     )
     fallback = _translate_google_mobile(value, source, target, session=session)
+    if cancelled is not None and cancelled.is_set():
+        return Err(TranslationError("cancelled", "Đã hủy dịch."))
     if isinstance(fallback, Ok):
         return fallback
     return Err(
@@ -356,8 +369,14 @@ def _translate_parts(
     for chunk in chunks.value:
         if cancelled is not None and cancelled.is_set():
             return Err(TranslationError("cancelled", "Đã hủy dịch."))
-        result = translate_google(chunk.text, source, target, session=session)
+        result = translate_google(
+            chunk.text, source, target, session=session, cancelled=cancelled
+        )
+        if cancelled is not None and cancelled.is_set():
+            return Err(TranslationError("cancelled", "Đã hủy dịch."))
         if isinstance(result, Err):
+            if result.error.code == "cancelled":
+                return result
             LOGGER.warning("translation fallback=mymemory code=%s", result.error.code)
             google_error = result.error
             if fallback_source == "auto":
@@ -372,6 +391,8 @@ def _translate_parts(
                 fallback = translate_mymemory(
                     small_chunk.text, fallback_source, target, session=session
                 )
+                if cancelled is not None and cancelled.is_set():
+                    return Err(TranslationError("cancelled", "Đã hủy dịch."))
                 if isinstance(fallback, Err):
                     return Err(
                         TranslationError(
@@ -410,6 +431,8 @@ def _translate(
         return Ok(cached)
     with requests.Session() as session:
         result = _translate_parts(value, source, target, session, cancelled)
+    if cancelled is not None and cancelled.is_set():
+        return Err(TranslationError("cancelled", "Đã hủy dịch."))
     if isinstance(result, Ok):
         _cache_put(key, result.value)
     return result

@@ -1,0 +1,75 @@
+{
+  "timestamp": "2026-11-15T10:37:12.952727+00:00",
+  "python": "3.14.4",
+  "platform": "Linux-6.12.117+deb13-amd64-x86_64-with-glibc2.41",
+  "method": "Offline producer latency; writer drains between bursts",
+  "excluded": [
+    "selection extraction",
+    "translation",
+    "TTS",
+    "startup",
+    "shutdown"
+  ],
+  "measurements": [
+    {
+      "enabled": false,
+      "characters": 9,
+      "events": 160,
+      "median_us": 0.641,
+      "p95_us": 0.851,
+      "written": 0,
+      "dropped": 0,
+      "failed": 0
+    },
+    {
+      "enabled": true,
+      "characters": 9,
+      "events": 160,
+      "median_us": 2.55,
+      "p95_us": 3.738,
+      "written": 160,
+      "dropped": 0,
+      "failed": 0
+    },
+    {
+      "enabled": false,
+      "characters": 4000,
+      "events": 160,
+      "median_us": 0.311,
+      "p95_us": 0.481,
+      "written": 0,
+      "dropped": 0,
+      "failed": 0
+    },
+    {
+      "enabled": true,
+      "characters": 4000,
+      "events": 160,
+      "median_us": 1.403,
+      "p95_us": 3.091,
+      "written": 160,
+      "dropped": 0,
+      "failed": 0
+    },
+    {
+      "enabled": false,
+      "characters": 64000,
+      "events": 160,
+      "median_us": 0.511,
+      "p95_us": 0.912,
+      "written": 0,
+      "dropped": 0,
+      "failed": 0
+    },
+    {
+      "enabled": true,
+      "characters": 64000,
+      "events": 160,
+      "median_us": 1.814,
+      "p95_us": 2.984,
+      "written": 160,
+      "dropped": 0,
+      "failed": 0
+    }
+  ]
+}

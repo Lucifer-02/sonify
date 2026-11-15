@@ -26,6 +26,37 @@ from sonify.platform import audio, background
 
 
 class RequestTests(unittest.TestCase):
+    def test_status_reports_job_failure_without_debug_logging(self):
+        for failure, expected in (
+            (translator.TranslationError("request", "Mất kết nối"), "Mất kết nối"),
+            (SonifyError("Không tìm thấy fast-tts"), "Không tìm thấy fast-tts"),
+            (RuntimeError("private text"), "RuntimeError"),
+            (SonifyError("ệ" * 5000), "ệ" * 1000),
+        ):
+            with self.subTest(failure=type(failure).__name__):
+                diagnostics.configure_logging(False)
+                synthesize = Mock()
+                machine = Orchestrator(Mock(), synthesize, Mock())
+                machine.current = Job()
+                machine.state = State.EXTRACTING
+                result = Ok("Xin chào")
+                if isinstance(failure, translator.TranslationError):
+                    result = Err(failure)
+                else:
+                    synthesize.side_effect = failure
+                with patch.object(translator, "translate", return_value=result):
+                    machine._run(
+                        machine.current,
+                        {"text": "Hello", "target": "vi", "source": "en"},
+                    )
+                connection = Mock()
+                connection.recv.side_effect = [b'{"action":"status"}', b""]
+                self.assertTrue(background.handle_connection(connection, machine))
+                connection.sendall.assert_called_once_with(
+                    f"idle\nlast error: {expected}".encode()
+                )
+                self.assertLess(len(connection.sendall.call_args.args[0]), 8192)
+
     def test_unexpected_job_error_does_not_kill_control_server(self):
         controller = Mock()
         controller.toggle.side_effect = RuntimeError("worker failed")
@@ -47,6 +78,8 @@ class RequestTests(unittest.TestCase):
             {"action": "toggle", "text": "  "},
             {"action": "toggle", "voice": "custom"},
             {"action": "toggle", "tts_provider": "online"},
+            {"action": "toggle", "record_selections": "yes"},
+            {"action": "toggle", "record_selections": True},
         ):
             with self.subTest(value=value), self.assertRaises(SonifyError):
                 background.validate_request(value)
@@ -107,6 +140,46 @@ class RequestTests(unittest.TestCase):
 
 
 class ProcessTests(unittest.TestCase):
+    def test_translation_cancellation_skips_remaining_providers_and_cache(self):
+        failed = Err(translator.TranslationError("request", "offline"))
+        for provider in ("json", "mobile", "mymemory"):
+            for response in (failed, Ok("Xin chào")):
+                with self.subTest(provider=provider, response=type(response).__name__):
+                    translator.clear_translation_cache()
+                    cancelled = threading.Event()
+
+                    def cancel(*_args, _event=cancelled, _response=response, **_kwargs):
+                        _event.set()
+                        return _response
+
+                    with (
+                        patch.object(
+                            translator, "_google_trans_new", return_value=failed
+                        ) as new,
+                        patch.object(
+                            translator, "_translate_google_mobile", return_value=failed
+                        ) as mobile,
+                        patch.object(
+                            translator, "translate_mymemory", return_value=failed
+                        ) as memory,
+                        patch.object(translator, "_detect_source") as detect,
+                    ):
+                        {"json": new, "mobile": mobile, "mymemory": memory}[
+                            provider
+                        ].side_effect = cancel
+                        result = translator.translate(
+                            "Hello", "vi", "en", cancelled=cancelled
+                        )
+                    self.assertIsInstance(result, Err)
+                    assert isinstance(result, Err)
+                    self.assertEqual(result.error.code, "cancelled")
+                    self.assertIsNone(translator._cache_get(("Hello", "en", "vi")))
+                    detect.assert_not_called()
+                    if provider == "json":
+                        mobile.assert_not_called()
+                    if provider != "mymemory":
+                        memory.assert_not_called()
+
     def test_gtts_cancellation_stops_before_fetching_next_chunk(self):
         cancelled = threading.Event()
         fetched = []
@@ -365,6 +438,51 @@ class DiagnosticTests(unittest.TestCase):
 
 
 class DaemonIntegrationTests(unittest.TestCase):
+    def test_status_exposes_failure_in_real_daemon_without_debug(self):
+        children = []
+        real_popen = subprocess.Popen
+
+        def spawn(*args, **kwargs):
+            child = real_popen(*args, **kwargs)
+            children.append(child)
+            return child
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            log = Path(temp_dir) / "daemon.log"
+            with (
+                patch.dict(
+                    os.environ,
+                    {
+                        "XDG_RUNTIME_DIR": temp_dir,
+                        "SONIFY_LOG_FILE": str(log),
+                        "SONIFY_DEBUG": "0",
+                        "DISPLAY": "",
+                        "WAYLAND_DISPLAY": "",
+                        "XDG_SESSION_TYPE": "",
+                    },
+                ),
+                patch("sonify.platform.background.subprocess.Popen", side_effect=spawn),
+            ):
+                try:
+                    self.assertEqual(background.send({"action": "toggle"}), "started")
+                    deadline = time.monotonic() + 5
+                    while True:
+                        status = background.send({"action": "status"})
+                        if "last error:" in status or time.monotonic() >= deadline:
+                            break
+                        time.sleep(0.02)
+                    self.assertEqual(
+                        status,
+                        "idle\nlast error: Không tìm thấy phiên Wayland hoặc X11.",
+                    )
+                    self.assertFalse(log.exists())
+                finally:
+                    try:
+                        background.send({"action": "stop"})
+                    finally:
+                        for child in children:
+                            stop_process(child)
+
     def test_sigterm_cleans_up_socket(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             directory = Path(temp_dir)

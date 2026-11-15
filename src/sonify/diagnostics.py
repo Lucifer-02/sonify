@@ -16,6 +16,7 @@ from .core.instrumentation import log_failure as log_failure
 from .core.instrumentation import playback_error as playback_error
 from .core.instrumentation import stage as stage
 from .platform.paths import runtime_dir, voice_dir
+from .platform.usage import usage_dir
 
 
 def log_path() -> Path:
@@ -99,6 +100,7 @@ def doctor(fast_tts_bin: str | None = None) -> str:
     models = ", ".join(p.name for p in directory.glob("*.onnx")) or "(none)"
     lines.append(f"Piper models: {models}")
     lines.append(f"Log: {log_path()}")
+    lines.append(f"Selection archive directory: {usage_dir()}")
     try:
         lines.append(f"Socket: {runtime_dir() / 'control.sock'}")
         from .platform.background import send

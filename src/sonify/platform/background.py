@@ -14,13 +14,13 @@ from functools import partial
 from pathlib import Path
 from typing import cast
 
-from ..core import tts
+from ..core import translator, tts
 from ..core.errors import SonifyError
 from ..core.instrumentation import LOGGER, log_failure
 from ..core.orchestration import Orchestrator
 from ..core.processes import stop_process
 from ..diagnostics import configure_logging
-from . import audio, selection
+from . import audio, selection, usage
 from .paths import runtime_dir, voice_dir
 
 MAX_REQUEST_BYTES = 1_000_000
@@ -47,6 +47,7 @@ def validate_request(value: object) -> dict[str, str | None]:
         "fast_tts_bin",
         "fast_tts_jobs",
         "debug",
+        "record_selections",
     }
     if any(not isinstance(key, str) or key not in allowed for key in value):
         raise SonifyError("Yêu cầu chứa trường không được hỗ trợ; cập nhật CLI/daemon.")
@@ -82,6 +83,8 @@ def validate_request(value: object) -> dict[str, str | None]:
         raise SonifyError("Văn bản đầu vào trống.")
     if request.get("debug") not in {None, "0", "1"}:
         raise SonifyError("Debug phải là 0 hoặc 1.")
+    if request.get("record_selections") not in {None, "0", "1"}:
+        raise SonifyError("Record selections phải là 0 hoặc 1.")
     return request
 
 
@@ -104,6 +107,8 @@ def handle_connection(connection: socket.socket, controller: Orchestrator) -> bo
         action = request["action"]
         LOGGER.info("daemon action=%s", action)
         if action == "toggle":
+            if request.get("record_selections") is not None:
+                usage.configure(request["record_selections"] == "1")
             response = controller.toggle(request)
         elif action == "stop":
             controller.stop()
@@ -111,6 +116,23 @@ def handle_connection(connection: socket.socket, controller: Orchestrator) -> bo
         else:
             with controller.lock:
                 response = controller.state.name.lower()
+                error = controller.last_error
+                if error is not None:
+                    detail = (
+                        str(error)
+                        if isinstance(error, (SonifyError, translator.TranslationError))
+                        else type(error).__name__
+                    )
+                    # Keep status below the client's receive buffer, including
+                    # when the diagnostic contains multibyte characters.
+                    response += f"\nlast error: {detail[:1000]}"
+            recording = usage.stats()
+            if recording is not None:
+                response += (
+                    f"\nselections: enabled={int(recording.enabled)}"
+                    f" pending={recording.pending} written={recording.written}"
+                    f" dropped={recording.dropped} failed={recording.failed}"
+                )
         try:
             connection.sendall(response.encode("utf-8"))
         except OSError as exc:
@@ -129,6 +151,7 @@ def handle_connection(connection: socket.socket, controller: Orchestrator) -> bo
 
 def serve() -> None:
     configure_logging(os.environ.get("SONIFY_DEBUG") == "1")
+    usage.configure(os.environ.get("SONIFY_RECORD_SELECTIONS") == "1")
     path = socket_path()
     controller = Orchestrator(
         selection.selected_text,
@@ -161,6 +184,7 @@ def serve() -> None:
                     break
     finally:
         controller.shutdown()
+        usage.shutdown()
         server.close()
         if bound:
             path.unlink(missing_ok=True)

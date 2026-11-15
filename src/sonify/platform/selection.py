@@ -6,6 +6,7 @@ import subprocess
 
 from ..core.errors import SonifyError
 from ..core.instrumentation import LOGGER
+from .usage import record_selection
 
 BACKENDS = ("auto", "wl-paste", "xclip", "xsel")
 COMMANDS = {
@@ -60,4 +61,5 @@ def selected_text(backend: str = "auto") -> str:
     value = result.stdout.strip()
     if not value:
         raise SonifyError("Hãy bôi đen một đoạn văn bản trước khi bấm phím tắt.")
+    record_selection(value, chosen)
     return value

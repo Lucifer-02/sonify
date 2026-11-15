@@ -11,7 +11,7 @@ from sonify.core import translator
 from sonify.core.errors import SonifyError
 from sonify.core.result import Err, Ok
 from sonify.platform import selection as extract_text
-from sonify.platform.hotkey import install_hotkey
+from sonify.platform.hotkey import SHORTCUT_PATH, install_hotkey
 
 
 class EngineCliTests(unittest.TestCase):
@@ -57,6 +57,7 @@ class EngineCliTests(unittest.TestCase):
                 [
                     "sonify",
                     "--toggle",
+                    "--record-selections",
                     "--tts-engine",
                     "gtts",
                     "--fast-tts-jobs",
@@ -70,6 +71,7 @@ class EngineCliTests(unittest.TestCase):
         request = send.call_args.args[0]
         self.assertEqual(request["tts_engine"], "gtts")
         self.assertEqual(request["fast_tts_jobs"], "12")
+        self.assertEqual(request["record_selections"], "1")
 
     def test_rejects_online_and_offline_as_engine_names(self):
         for name in ("online", "offline"):
@@ -87,7 +89,14 @@ class EngineCliTests(unittest.TestCase):
     def test_hotkey_persists_engine_name(self, gsettings):
         with contextlib.redirect_stdout(io.StringIO()):
             install_hotkey(
-                "<Control><Alt>s", "vi", "auto", "piper", None, 2.0, fast_tts_jobs=16
+                "<Control><Alt>s",
+                "vi",
+                "auto",
+                "piper",
+                None,
+                2.0,
+                fast_tts_jobs=16,
+                record_selections=True,
             )
         command_call = next(
             call
@@ -96,6 +105,33 @@ class EngineCliTests(unittest.TestCase):
         )
         self.assertIn("--tts-engine piper", command_call.args[3])
         self.assertIn("--fast-tts-jobs 16", command_call.args[3])
+        self.assertIn("--record-selections", command_call.args[3])
+
+    @patch.dict(os.environ, {"XDG_CURRENT_DESKTOP": "GNOME"})
+    def test_hotkey_accepts_empty_gvariant_array_and_preserves_existing_bindings(self):
+        existing = (
+            "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/other/"
+        )
+        for raw, expected in (
+            ("@as []", [SHORTCUT_PATH]),
+            ("[]", [SHORTCUT_PATH]),
+            (repr([existing]), [existing, SHORTCUT_PATH]),
+        ):
+            with (
+                self.subTest(raw=raw),
+                patch("sonify.platform.hotkey.gsettings", return_value=raw) as settings,
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                install_hotkey("F3", "vi", "auto", "fast-tts", None, 2.0)
+                self.assertEqual(
+                    settings.call_args.args,
+                    (
+                        "set",
+                        "org.gnome.settings-daemon.plugins.media-keys",
+                        "custom-keybindings",
+                        repr(expected),
+                    ),
+                )
 
 
 class SelectionTests(unittest.TestCase):

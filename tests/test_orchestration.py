@@ -150,6 +150,14 @@ class StateMachineTests(unittest.TestCase):
         with patch("sonify.core.translator.translate", return_value=Err(failure)):
             machine._run(job, {"target": "vi", "source": "en"})
         on_error.assert_called_once_with(job.identifier, failure)
+        self.assertIs(machine.last_error, failure)
+
+    @patch("sonify.core.orchestration.threading.Thread")
+    def test_new_job_clears_previous_failure(self, _thread):
+        machine = Orchestrator(Mock(), Mock(), Mock())
+        machine.last_error = RuntimeError("previous failure")
+        machine.toggle({"target": "vi"})
+        self.assertIsNone(machine.last_error)
 
     def test_cancelled_job_does_not_report_error(self):
         on_error = Mock()
@@ -158,6 +166,7 @@ class StateMachineTests(unittest.TestCase):
         job.cancelled.set()
         machine._run(job, {})
         on_error.assert_not_called()
+        self.assertIsNone(machine.last_error)
 
     def test_old_job_failure_does_not_report_after_cancellation(self):
         on_error = Mock()

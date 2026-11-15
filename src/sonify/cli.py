@@ -12,7 +12,7 @@ from .core.errors import SonifyError
 from .core.instrumentation import LOGGER, log_failure, stage
 from .core.result import Err
 from .diagnostics import configure_logging, doctor, log_path
-from .platform import audio, selection, voices
+from .platform import audio, selection, usage, voices
 from .platform.hotkey import install_hotkey
 from .platform.paths import voice_dir
 
@@ -28,6 +28,11 @@ def build_parser() -> argparse.ArgumentParser:
     actions = parser.add_mutually_exclusive_group()
     parser.add_argument(
         "--debug", action="store_true", help="Ghi log chi tiết để chẩn đoán lỗi"
+    )
+    parser.add_argument(
+        "--record-selections",
+        action="store_true",
+        help="Lưu nội dung vùng chọn vào JSONL riêng để phân tích sử dụng",
     )
     actions.add_argument(
         "--doctor",
@@ -107,6 +112,9 @@ def build_parser() -> argparse.ArgumentParser:
 def _run(args: argparse.Namespace) -> None:
     """Configure the application and dispatch the requested action."""
     debug = args.debug or os.environ.get("SONIFY_DEBUG") == "1"
+    record_selections = (
+        args.record_selections or os.environ.get("SONIFY_RECORD_SELECTIONS") == "1"
+    )
     configured_log = configure_logging(debug)
     if args.log_path:
         print(log_path())
@@ -140,6 +148,7 @@ def _run(args: argparse.Namespace) -> None:
             args.selection_backend,
             args.fast_tts_bin,
             debug=debug,
+            record_selections=record_selections,
             fast_tts_jobs=args.fast_tts_jobs,
         )
         return
@@ -171,10 +180,12 @@ def _run(args: argparse.Namespace) -> None:
                     "fast_tts_bin": args.fast_tts_bin,
                     "fast_tts_jobs": str(args.fast_tts_jobs),
                     "debug": "1" if debug else "0",
+                    "record_selections": "1" if record_selections else "0",
                 }
             )
         )
         return
+    usage.configure(record_selections)
     _run_foreground(args)
 
 
@@ -223,3 +234,5 @@ def main() -> None:
         message = str(exc) if isinstance(exc, SonifyError) else f"Lỗi: {exc}"
         print(message, file=sys.stderr)
         raise SystemExit(1) from exc
+    finally:
+        usage.shutdown()

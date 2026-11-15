@@ -187,6 +187,56 @@ xoay ở khoảng 1 MB và giữ tối đa 3 bản cũ; các tiến trình dùng
 xoay log. Nội dung text và URL dịch không được ghi vào log; stack debug chỉ
 chứa tên file, dòng và hàm. Ghi đè vị trí log bằng `SONIFY_LOG_FILE`.
 
+Để lưu nội dung vùng chọn phục vụ phân tích sử dụng, bật riêng
+`--record-selections` hoặc `SONIFY_RECORD_SELECTIONS=1`; không cần bật debug:
+
+```bash
+uv run sonify --record-selections --no-play
+uv run sonify --record-selections --toggle
+uv run sonify --record-selections --install-hotkey
+```
+
+Dữ liệu nằm riêng trong
+`~/.local/state/sonify/usage/selections-YYYY-MM-DD.jsonl` (hoặc theo
+`XDG_STATE_HOME`), chia file theo ngày UTC của sự kiện. Đổi thư mục bằng
+`SONIFY_USAGE_DIR`; `--doctor` hiển thị thư mục này. Daemon kế thừa thư mục khi
+khởi động, nên restart sau khi thay đổi. `--record-selections` được lưu trong
+phím tắt và gửi qua request toggle. Lần toggle tiếp theo không có cờ này hoặc
+biến môi trường sẽ ngừng nhận sự kiện mới; các sự kiện đã nhận vẫn được ghi.
+`--status` và `--doctor` không thay đổi lựa chọn ghi nội dung.
+
+Mỗi dòng JSON gồm `schema_version`, `event_id`, `timestamp` (UTC), `backend`,
+`text` và `characters`. Nội dung được lưu đầy đủ sau khi bỏ khoảng trắng
+đầu/cuối, giữ tiếng Việt và xuống dòng khi đọc lại JSON; các lần chọn trùng
+được giữ để thống kê tần suất. Chỉ những lần lấy vùng chọn thành công được ghi,
+kể cả khi dịch/TTS sau đó thất bại. `--text` và `--speak-text` không tạo bản ghi.
+File có quyền `0600`, ghi nối tiếp và không tự xóa; thư mục mới có quyền `0700`.
+
+Luồng xử lý chỉ đưa sự kiện vào hàng đợi. Luồng nền chuyển sang JSON và ghi
+theo lô tối đa 32 sự kiện hoặc sau khoảng 250 ms khi lưu trữ đáp ứng được.
+Hàng đợi và lô đang ghi dùng chung giới hạn 256 sự kiện hoặc khoảng 8 MiB
+bộ nhớ nội dung. Nếu vượt giới hạn, sự kiện mới bị bỏ và tăng bộ đếm `dropped`;
+không cắt ngắn nội dung. Lỗi ghi tăng `failed` và không làm gián đoạn dịch/đọc.
+`--status` hiển thị `enabled`, `pending`, `written`, `dropped` và `failed`;
+các bộ đếm này chỉ tồn tại trong tiến trình daemon hiện tại.
+
+Khi thoát bình thường, CLI và daemon chờ xả dữ liệu tối đa 1 giây. Tắt đột ngột
+hoặc vượt thời gian chờ có thể mất phần chưa ghi. Không gọi `fsync` mỗi lô;
+đây là dữ liệu phân tích, không phải nhật ký bảo đảm ghi bền sau sự cố nguồn.
+Benchmark riêng cho chi phí đưa vào hàng đợi nằm trong
+[báo cáo ghi nội dung](docs/benchmarks/BENCHMARK-SELECTION-RECORDING.md).
+
+Khi tác vụ nền thất bại, `--status` hiển thị lỗi gần nhất ngay cả khi không bật
+debug. Ví dụ, thay vì chỉ `idle`, kết quả có thể là:
+
+```text
+idle
+last error: Không đọc được đoạn đang bôi đen bằng xclip.
+```
+
+Lỗi chỉ được giữ trong RAM và được xóa khi bắt đầu tác vụ mới hoặc khởi động lại
+daemon. Tác vụ bị hủy không tạo thông báo lỗi này.
+
 Bật debug để thêm thông tin chunk/cache, chuyển trạng thái và vị trí lỗi:
 
 ```bash

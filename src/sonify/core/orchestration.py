@@ -77,6 +77,8 @@ class Orchestrator:
         self.workers: set[threading.Thread] = set()
         self.cancelling: set[Job] = set()
         self.closed = False
+        # Read and update under self.lock, alongside the current job's state.
+        self.last_error: Exception | translator.TranslationError | None = None
         self.synthesis_wait = synthesis_wait
         self.on_error = on_error
         self.extract = extract
@@ -122,6 +124,7 @@ class Orchestrator:
                 self.current = None
                 self._transition(State.CANCELLING if self.cancelling else State.IDLE)
                 raise
+            self.last_error = None
         return "started"
 
     def shutdown(self) -> None:
@@ -245,6 +248,8 @@ class Orchestrator:
                     and self.current is job
                     and not job.cancelled.is_set()
                 )
+                if report_error:
+                    self.last_error = failure
                 if self.current is job:
                     self.current = None
                     pending = self.cancelling - {job}

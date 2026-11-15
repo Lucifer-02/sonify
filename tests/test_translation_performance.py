@@ -31,6 +31,24 @@ class TranslationPerformanceTests(unittest.TestCase):
         self.assertEqual("".join(c.text + c.separator for c in result.value), value)
         self.assertTrue(all(len(c.text.encode("utf-8")) <= 16 for c in result.value))
 
+    def test_word_at_exact_byte_limit_splits_without_losing_separators(self):
+        for word, limit in (
+            ("hello", 5),
+            ("chào", 5),
+            ("a" * 450, 450),
+            ("a" * 4500, 4500),
+        ):
+            for separator in (" ", "\n\n", "\u2003"):
+                with self.subTest(limit=limit, separator=separator, word=word[:5]):
+                    value = word + separator + "world"
+                    chunks = translator._split_chunks(value, limit)
+                    self.assertIsInstance(chunks, Ok)
+                    assert isinstance(chunks, Ok)
+                    self.assertEqual([c.text for c in chunks.value], [word, "world"])
+                    self.assertEqual(
+                        "".join(c.text + c.separator for c in chunks.value), value
+                    )
+
     def test_larger_requests_reduce_call_count(self):
         value = "This is a sentence with context. " * 100
         before = translator.split_text(value, 450)
