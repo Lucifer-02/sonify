@@ -10,7 +10,7 @@ from typing import Literal
 
 import requests
 
-from ..diagnostics import LOGGER, stage
+from .instrumentation import LOGGER, stage
 from .result import Err, Ok, Result
 
 REGIONAL_CODES = {"en": "en-US", "vi": "vi-VN", "zh-cn": "zh-CN", "zh-tw": "zh-TW"}

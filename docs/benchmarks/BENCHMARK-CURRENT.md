@@ -34,7 +34,7 @@ Script cũ dùng google_new và new_lang_tool; Sonify dùng translator hiện t�
 uv run python tools/benchmark_legacy.py --rounds 5 \
   --legacy-root /data/IMPORTANT/My-utilities \
   --fast-tts-bin /data/IMPORTANT/lab/fast_tts/target/release/fast-tts \
-  --output benchmark-results-current.json
+  --output docs/benchmarks/benchmark-results-current.json
 ```
 
 Dữ liệu từng lượt: [benchmark-results-current.json](benchmark-results-current.json).

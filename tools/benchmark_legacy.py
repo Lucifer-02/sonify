@@ -42,7 +42,9 @@ def main() -> None:
     parser.add_argument(
         "--debug", action="store_true", help="Benchmark with detailed Sonify logging"
     )
-    parser.add_argument("--output", type=Path, default=Path("benchmark-results.json"))
+    parser.add_argument(
+        "--output", type=Path, default=Path("docs/benchmarks/benchmark-results.json")
+    )
     parser.add_argument(
         "--include-preserved-fast-tts",
         "--include-unbatched-fast-tts",

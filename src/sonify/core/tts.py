@@ -1,17 +1,20 @@
 """Select and run Piper, gTTS, or the fast-tts CLI."""
 
+import contextlib
 import os
 import shutil
 import subprocess
+import tempfile
 import threading
 import time
 import wave
+from collections.abc import Iterator
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from ..diagnostics import LOGGER, stage
 from .errors import SonifyError
+from .instrumentation import LOGGER, stage
 from .processes import stop_process
 
 Engine = Literal["piper", "gtts", "auto", "fast-tts"]
@@ -123,6 +126,22 @@ def synthesize_fast_tts(
     """Create MP3 audio using a cancellable fast-tts process."""
     if cancelled is not None and cancelled.is_set():
         raise SonifyError("Đã hủy tạo giọng fast-tts.")
+    with tempfile.TemporaryDirectory(prefix="sonify-tts-", dir=audio.parent) as temp:
+        temporary_audio = Path(temp) / "audio.mp3"
+        _synthesize_fast_tts(value, language, temporary_audio, cancelled, binary, jobs)
+        temporary_audio.replace(audio)
+
+
+def _synthesize_fast_tts(
+    value: str,
+    language: str,
+    audio: Path,
+    cancelled: threading.Event | None,
+    binary: str | None,
+    jobs: int,
+) -> None:
+    if cancelled is not None and cancelled.is_set():
+        raise SonifyError("Đã hủy tạo giọng fast-tts.")
     jobs = fast_tts_jobs(jobs)
     try:
         timeout = float(os.environ.get("SONIFY_TTS_TIMEOUT", DEFAULT_TIMEOUT))
@@ -183,6 +202,19 @@ def synthesize_fast_tts(
         raise SonifyError("fast-tts không tạo được âm thanh MP3.")
 
 
+@contextlib.contextmanager
+def _output_file(directory: Path, suffix: str) -> Iterator[Path]:
+    """Reserve a unique output and remove it if synthesis fails."""
+    descriptor, name = tempfile.mkstemp(prefix="sonify-", suffix=suffix, dir=directory)
+    os.close(descriptor)
+    path = Path(name)
+    try:
+        yield path
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+
+
 def synthesize(
     value: str,
     target: str,
@@ -204,17 +236,18 @@ def synthesize(
             raise SonifyError("Đã hủy tạo giọng.")
         if voice and engine != "piper":
             raise SonifyError("--voice chỉ dùng với engine piper.")
-        wav = output_dir / "translation.wav"
-        mp3 = output_dir / "translation.mp3"
+
         if engine == "fast-tts":
-            synthesize_fast_tts(
-                value, target, mp3, cancelled, fast_tts_bin, fast_tts_jobs
-            )
+            with _output_file(output_dir, ".mp3") as mp3:
+                synthesize_fast_tts(
+                    value, target, mp3, cancelled, fast_tts_bin, fast_tts_jobs
+                )
             return mp3
         gtts_error: Exception | None = None
         if engine in {"gtts", "auto"}:
             try:
-                synthesize_gtts(value, target, mp3, cancelled)
+                with _output_file(output_dir, ".mp3") as mp3:
+                    synthesize_gtts(value, target, mp3, cancelled)
                 return mp3
             except Exception as exc:
                 if engine == "gtts":
@@ -229,7 +262,8 @@ def synthesize(
             piper_voice = voice or PIPER_VOICES.get(target)
             if not piper_voice:
                 raise SonifyError(f"Chưa cấu hình giọng Piper cho ngôn ngữ {target}.")
-            synthesize_piper(value, piper_voice, wav, voice_directory)
+            with _output_file(output_dir, ".wav") as wav:
+                synthesize_piper(value, piper_voice, wav, voice_directory)
             return wav
         except Exception as exc:
             if gtts_error is not None:

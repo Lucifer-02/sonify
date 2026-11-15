@@ -32,7 +32,9 @@ def main() -> None:
     parser.add_argument("--rounds", type=int, default=5)
     parser.add_argument("--debug", action="store_true")
     parser.add_argument(
-        "--output", type=Path, default=Path("benchmark-results-concurrency.json")
+        "--output",
+        type=Path,
+        default=Path("docs/benchmarks/benchmark-results-concurrency.json"),
     )
     args = parser.parse_args()
     if args.rounds < 1:

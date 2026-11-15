@@ -36,7 +36,7 @@ SONIFY_LOG_FILE=/tmp/sonify-benchmark-stability.log \
 uv run python tools/benchmark_legacy.py --rounds 5 \
   --legacy-root /data/IMPORTANT/My-utilities \
   --fast-tts-bin /data/IMPORTANT/lab/fast_tts/target/release/fast-tts \
-  --output benchmark-results-stability.json
+  --output docs/benchmarks/benchmark-results-stability.json
 ```
 
 Thêm --debug để benchmark với log chi tiết. Dữ liệu từng lượt: [benchmark-results-stability.json](benchmark-results-stability.json). Kết quả trước cập nhật vẫn nằm trong BENCHMARK-CURRENT.md và benchmark-results-current.json.

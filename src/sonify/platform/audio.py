@@ -8,8 +8,8 @@ from pathlib import Path
 
 from ..core import tts
 from ..core.errors import SonifyError
+from ..core.instrumentation import LOGGER, stage
 from ..core.processes import wait_playback
-from ..diagnostics import LOGGER, stage
 from .paths import voice_dir
 
 

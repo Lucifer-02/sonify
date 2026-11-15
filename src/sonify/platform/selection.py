@@ -5,7 +5,7 @@ import shutil
 import subprocess
 
 from ..core.errors import SonifyError
-from ..diagnostics import LOGGER
+from ..core.instrumentation import LOGGER
 
 BACKENDS = ("auto", "wl-paste", "xclip", "xsel")
 COMMANDS = {

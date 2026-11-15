@@ -35,7 +35,7 @@ Chọn mặc định Sonify là 8 jobs. 16 jobs không cải thiện trung vị 
 ```bash
 uv run python tools/benchmark_tts_jobs.py --rounds 5 --jobs 4 8 16 \
   --fast-tts-bin ../fast_tts/target/release/fast-tts \
-  --output benchmark-results-concurrency.json
+  --output docs/benchmarks/benchmark-results-concurrency.json
 ```
 
 Dữ liệu: [benchmark-results-concurrency.json](benchmark-results-concurrency.json).

@@ -1,4 +1,5 @@
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -75,6 +76,72 @@ class EngineTests(unittest.TestCase):
 
 
 class FastTtsInputTests(unittest.TestCase):
+    def test_simultaneous_synthesis_uses_distinct_outputs(self):
+        barrier = threading.Barrier(2)
+        results = []
+        errors = []
+
+        def fake_synthesis(text, _language, path, *_args):
+            barrier.wait(timeout=2)
+            path.write_text(text)
+
+        def run(text, directory):
+            try:
+                results.append(tts.synthesize(text, "vi", directory))
+            except Exception as exc:
+                errors.append(exc)
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            directory = Path(temp_dir)
+            existing = directory / "translation.mp3"
+            existing.write_text("original")
+            with patch(
+                "sonify.core.tts.synthesize_fast_tts", side_effect=fake_synthesis
+            ):
+                threads = [
+                    threading.Thread(target=run, args=(text, directory))
+                    for text in ("first", "second")
+                ]
+                for thread in threads:
+                    thread.start()
+                for thread in threads:
+                    thread.join(3)
+            self.assertFalse(errors)
+            self.assertEqual(len(set(results)), 2)
+            self.assertEqual(
+                {path.read_text() for path in results}, {"first", "second"}
+            )
+            self.assertEqual(existing.read_text(), "original")
+
+    def test_fast_tts_failure_preserves_existing_output_and_removes_temporary_files(
+        self,
+    ):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            directory = Path(temp_dir)
+            audio = directory / "audio.mp3"
+            audio.write_bytes(b"old")
+            process = Mock(returncode=0)
+            process.communicate.return_value = (None, b"")
+            process.poll.return_value = 0
+            with (
+                patch("sonify.core.tts._fast_tts_binary", return_value="fast-tts"),
+                patch("sonify.core.tts.subprocess.Popen", return_value=process),
+                self.assertRaisesRegex(SonifyError, "không tạo được"),
+            ):
+                tts.synthesize_fast_tts("private", "vi", audio)
+            self.assertEqual(audio.read_bytes(), b"old")
+            self.assertEqual(list(directory.iterdir()), [audio])
+
+    def test_failed_synthesis_cleans_reserved_output(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            directory = Path(temp_dir)
+            with (
+                patch("sonify.core.tts.synthesize_gtts", side_effect=RuntimeError),
+                self.assertRaises(RuntimeError),
+            ):
+                tts.synthesize("Hello", "vi", directory, "gtts")
+            self.assertEqual(list(directory.iterdir()), [])
+
     def test_jobs_validation_matches_engine_limits(self):
         for value in (0, 33, -1, True, "bad", "1.5", ""):
             with self.subTest(value=value), self.assertRaises(SonifyError):

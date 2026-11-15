@@ -66,7 +66,7 @@ người dùng trên thiết bị âm thanh thật.
 uv run python tools/benchmark_legacy.py --rounds 5 \
   --legacy-root /data/IMPORTANT/My-utilities \
   --fast-tts-bin ../fast_tts/target/release/fast-tts \
-  --include-preserved-fast-tts --output benchmark-results-current.json
+  --include-preserved-fast-tts --output docs/benchmarks/benchmark-results-current.json
 ```
 
 Script: `tools/benchmark_legacy.py`. Dữ liệu từng lượt: `benchmark-results.json`.

@@ -16,8 +16,10 @@ from typing import cast
 
 from ..core import tts
 from ..core.errors import SonifyError
+from ..core.instrumentation import LOGGER, log_failure
 from ..core.orchestration import Orchestrator
-from ..diagnostics import LOGGER, configure_logging, log_failure
+from ..core.processes import stop_process
+from ..diagnostics import configure_logging
 from . import audio, selection
 from .paths import runtime_dir, voice_dir
 
@@ -248,12 +250,7 @@ def send(request: dict[str, str | None]) -> str:
                 return connect()
             except FileNotFoundError, ConnectionRefusedError:
                 time.sleep(0.05)
-        process.terminate()
-        try:
-            process.wait(timeout=2)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait()
+        stop_process(process)
         raise SonifyError("Daemon khởi động quá lâu; kiểm tra --doctor và log.")
 
 

@@ -4,8 +4,8 @@ import subprocess
 import threading
 from pathlib import Path
 
-from ..diagnostics import LOGGER, playback_error, stage
 from .errors import SonifyError
+from .instrumentation import LOGGER, playback_error, stage
 
 
 def stop_process(process: subprocess.Popen, timeout: float = 2.0) -> None:

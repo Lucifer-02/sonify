@@ -7,6 +7,38 @@ Sonify dịch đoạn văn bản đang bôi đen trên desktop X11 hoặc Waylan
 - `src/sonify/core/`: lỗi dùng chung, nhận diện và dịch ngôn ngữ, chọn engine TTS, gọi binary `fast-tts`, và state machine điều phối `IDLE → EXTRACTING → TRANSLATING → SYNTHESIZING → PLAYING → IDLE`. Khi hủy, controller chuyển sang `CANCELLING` trong lúc worker cũ dọn dẹp, rồi về `IDLE`. Có thể bắt đầu tác vụ mới từ `CANCELLING`; worker cũ không thay đổi trạng thái của tác vụ mới.
 - `src/sonify/platform/`: đọc primary selection bằng `wl-paste`, `xclip` hoặc `xsel`; phát âm thanh, tải và lưu giọng, cài phím tắt GNOME, và tiến trình nền dùng Unix socket.
 - `src/sonify/cli.py`: ghép các chức năng trên và xử lý lệnh người dùng.
+- `tests/`: kiểm thử bằng `unittest`; `tools/`: script benchmark.
+- `docs/benchmarks/`: báo cáo và dữ liệu benchmark đã lưu.
+
+### Dùng lõi độc lập
+
+`sonify.core` không cần X11, Wayland, GNOME hay daemon. Có thể gọi dịch và
+tạo tệp âm thanh từ ứng dụng Python khác; ứng dụng tự cung cấp văn bản, thư mục
+đầu ra và cách phát âm thanh:
+
+```python
+from pathlib import Path
+from sonify.core import translator, tts
+from sonify.core.result import Err
+
+result = translator.translate("Hello world", target="vi", source="en")
+if isinstance(result, Err):
+    raise RuntimeError(result.error.message)
+audio = tts.synthesize(result.value, "vi", Path("."), engine="fast-tts")
+print(audio)  # Đường dẫn MP3; ứng dụng quyết định cách phát.
+```
+
+Mỗi lần tạo giọng trả về một tệp có tên riêng trong thư mục đầu ra đã tồn tại;
+ứng dụng gọi chịu trách nhiệm xóa tệp sau khi dùng. `fast-tts` dọn văn bản tạm
+khi hoàn tất hoặc thất bại. Để nhận lỗi từ `Orchestrator`, truyền callback
+`on_error(job_id, error)`; callback chạy trên worker, sau khi trạng thái được dọn
+dẹp. Lỗi dịch là `TranslationError`, lỗi khác là exception. Tác vụ bị hủy không
+gọi callback này; ứng dụng cần tự đồng bộ callback với giao diện của mình.
+
+Các engine vẫn cần dependency riêng: `fast-tts` cần binary và mạng, gTTS cần
+mạng, còn Piper cần mô hình và `voice_directory` phù hợp. Lõi điều phối nhận
+các hàm lấy văn bản và phát âm thanh từ bên gọi; tích hợp desktop nằm trong
+`sonify.platform`.
 
 ## Cài đặt và sử dụng
 
@@ -108,13 +140,15 @@ Chạy `uv run ruff format .` để định dạng, `uv run ruff check .` để 
 
 ## Benchmark với script cũ
 
+Các báo cáo và dữ liệu đã lưu nằm trong [docs/benchmarks](docs/benchmarks/README.md).
+
 Chạy riêng bước dịch và tạo MP3, không phát âm thanh:
 
 ```bash
 uv run python tools/benchmark_legacy.py --rounds 5 \
   --legacy-root /data/IMPORTANT/My-utilities \
   --fast-tts-bin ../fast_tts/target/release/fast-tts \
-  --include-preserved-fast-tts --output benchmark-results-current.json
+  --include-preserved-fast-tts --output docs/benchmarks/benchmark-results-current.json
 ```
 
 Script dùng `myLib/translate.py` (`google_new`) và binary `new_lang_tool` của

@@ -10,9 +10,9 @@ from enum import Enum, auto
 from pathlib import Path
 from typing import Protocol
 
-from ..diagnostics import LOGGER, log_failure, stage
 from . import translator, tts
 from .errors import SonifyError
+from .instrumentation import LOGGER, log_failure, stage
 from .processes import stop_process, wait_playback
 from .result import Err
 
@@ -67,6 +67,8 @@ class Orchestrator:
         start_playback: Callable[[Path, float], subprocess.Popen[bytes]],
         *,
         synthesis_wait: float = 10.0,
+        on_error: Callable[[str, Exception | translator.TranslationError], None]
+        | None = None,
     ) -> None:
         self.lock = threading.Lock()
         self.synthesis_lock = threading.Lock()
@@ -76,6 +78,7 @@ class Orchestrator:
         self.cancelling: set[Job] = set()
         self.closed = False
         self.synthesis_wait = synthesis_wait
+        self.on_error = on_error
         self.extract = extract
         self.synthesize = synthesize
         self.start_playback = start_playback
@@ -159,6 +162,7 @@ class Orchestrator:
             return True
 
     def _run(self, job: Job, request: Mapping[str, str | None]) -> None:
+        failure: Exception | translator.TranslationError | None = None
         try:
             if job.cancelled.is_set():
                 return
@@ -176,6 +180,7 @@ class Orchestrator:
             )
             if isinstance(result, Err):
                 if not job.cancelled.is_set():
+                    failure = result.error
                     LOGGER.error(
                         "job=%s translation failed code=%s",
                         job.identifier,
@@ -231,9 +236,15 @@ class Orchestrator:
                     return
                 wait_playback(player, audio, cancelled=job.cancelled)
         except Exception as exc:
+            failure = exc
             log_failure(f"job-{job.identifier}", exc)
         finally:
             with self.lock:
+                report_error = (
+                    failure is not None
+                    and self.current is job
+                    and not job.cancelled.is_set()
+                )
                 if self.current is job:
                     self.current = None
                     pending = self.cancelling - {job}
@@ -246,3 +257,8 @@ class Orchestrator:
                     and not self.cancelling
                 ):
                     self._transition(State.IDLE)
+            if report_error and self.on_error is not None and failure is not None:
+                try:
+                    self.on_error(job.identifier, failure)
+                except Exception as exc:
+                    log_failure("error-callback", exc)

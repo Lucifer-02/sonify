@@ -4,8 +4,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+from sonify.core import translator
 from sonify.core.orchestration import Job, Orchestrator, State
-from sonify.core.result import Ok
+from sonify.core.result import Err, Ok
 
 
 class StateMachineTests(unittest.TestCase):
@@ -119,10 +120,12 @@ class StateMachineTests(unittest.TestCase):
         self.assertTrue(job.cancelled.is_set())
 
     def test_synthesis_failure_returns_to_idle(self):
+        on_error = Mock()
         machine = Orchestrator(
             Mock(return_value="Hello"),
             Mock(side_effect=RuntimeError("model failed")),
             Mock(),
+            on_error=on_error,
         )
         job = Job()
         machine.current = job
@@ -131,6 +134,45 @@ class StateMachineTests(unittest.TestCase):
             machine._run(job, {"target": "vi", "source": "en"})
         self.assertEqual(machine.state, State.IDLE)
         self.assertIsNone(machine.current)
+        on_error.assert_called_once()
+        self.assertEqual(on_error.call_args.args[0], job.identifier)
+        self.assertEqual(str(on_error.call_args.args[1]), "model failed")
+
+    def test_translation_failure_is_reported_to_callback(self):
+        on_error = Mock()
+        machine = Orchestrator(
+            Mock(return_value="Hello"), Mock(), Mock(), on_error=on_error
+        )
+        job = Job()
+        machine.current = job
+        machine.state = State.EXTRACTING
+        failure = translator.TranslationError("request", "failed")
+        with patch("sonify.core.translator.translate", return_value=Err(failure)):
+            machine._run(job, {"target": "vi", "source": "en"})
+        on_error.assert_called_once_with(job.identifier, failure)
+
+    def test_cancelled_job_does_not_report_error(self):
+        on_error = Mock()
+        machine = Orchestrator(Mock(), Mock(), Mock(), on_error=on_error)
+        job = Job()
+        job.cancelled.set()
+        machine._run(job, {})
+        on_error.assert_not_called()
+
+    def test_old_job_failure_does_not_report_after_cancellation(self):
+        on_error = Mock()
+        machine = Orchestrator(Mock(), Mock(), Mock(), on_error=on_error)
+        job = Job()
+        machine.current = job
+        machine.state = State.EXTRACTING
+
+        def fail_after_cancel(_backend):
+            machine.stop()
+            raise RuntimeError("old job failed")
+
+        machine.extract = fail_after_cancel
+        machine._run(job, {"target": "vi", "source": "en"})
+        on_error.assert_not_called()
 
     def test_cancel_during_synthesis_skips_playback(self):
         job = Job()
