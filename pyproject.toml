@@ -1,6 +1,6 @@
 [project]
 name = "sonify"
-version = "0.1.0"
+version = "0.2.0"
 description = "Translate selected desktop text and speak the translation"
 readme = "README.md"
 authors = [
