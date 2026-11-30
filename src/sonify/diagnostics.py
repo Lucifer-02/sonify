@@ -12,9 +12,6 @@ from pathlib import Path
 
 from .core.errors import SonifyError
 from .core.instrumentation import LOGGER
-from .core.instrumentation import log_failure as log_failure
-from .core.instrumentation import playback_error as playback_error
-from .core.instrumentation import stage as stage
 from .platform.paths import runtime_dir, voice_dir
 from .platform.usage import usage_dir
 

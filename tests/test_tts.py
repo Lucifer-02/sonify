@@ -1,3 +1,4 @@
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -6,7 +7,7 @@ from unittest.mock import Mock, patch
 
 from sonify.core import tts
 from sonify.core.errors import SonifyError
-from sonify.platform import audio
+from sonify.platform import audio, voices
 
 
 class EngineTests(unittest.TestCase):
@@ -132,6 +133,25 @@ class FastTtsInputTests(unittest.TestCase):
             self.assertEqual(audio.read_bytes(), b"old")
             self.assertEqual(list(directory.iterdir()), [audio])
 
+    def test_fast_tts_error_hides_request_urls(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            process = Mock(returncode=1)
+            process.communicate.return_value = (
+                None,
+                b"request failed: https://tts.example/?q=private-text\n",
+            )
+            process.poll.return_value = 1
+            with (
+                patch("sonify.core.tts._fast_tts_binary", return_value="fast-tts"),
+                patch("sonify.core.tts.subprocess.Popen", return_value=process),
+                self.assertRaises(SonifyError) as raised,
+            ):
+                tts.synthesize_fast_tts(
+                    "private-text", "vi", Path(temp_dir) / "audio.mp3"
+                )
+        self.assertIn("[URL]", str(raised.exception))
+        self.assertNotIn("private-text", str(raised.exception))
+
     def test_failed_synthesis_cleans_reserved_output(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             directory = Path(temp_dir)
@@ -188,3 +208,17 @@ class FastTtsInputTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class VoiceDownloadTests(unittest.TestCase):
+    def test_download_failure_is_user_facing_error(self):
+        with (
+            tempfile.TemporaryDirectory() as temp_dir,
+            patch("sonify.platform.voices.voice_dir", return_value=Path(temp_dir)),
+            patch(
+                "sonify.platform.voices.subprocess.run",
+                side_effect=subprocess.CalledProcessError(2, ["python"]),
+            ),
+            self.assertRaisesRegex(SonifyError, "mã thoát 2"),
+        ):
+            voices.download_voice("vi_VN-missing-medium")

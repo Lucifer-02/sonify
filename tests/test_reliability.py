@@ -17,7 +17,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
 
 from sonify import cli, diagnostics
-from sonify.core import translator, tts
+from sonify.core import instrumentation, translator, tts
 from sonify.core.errors import SonifyError
 from sonify.core.orchestration import Job, Orchestrator, State
 from sonify.core.processes import stop_process
@@ -125,6 +125,22 @@ class RequestTests(unittest.TestCase):
                 background.send({"action": "toggle"})
             spawn.assert_not_called()
             connection.sendall.assert_called_once()
+
+    def test_client_reads_response_split_across_packets(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            connection = Mock()
+            connection.recv.side_effect = [b"idle\nlast ", b"error: x", b""]
+            factory = MagicMock()
+            factory.return_value.__enter__.return_value = connection
+            with (
+                patch(
+                    "sonify.platform.background.runtime_dir",
+                    return_value=Path(temp_dir),
+                ),
+                patch("sonify.platform.background.socket.socket", factory),
+            ):
+                response = background.send({"action": "status"})
+            self.assertEqual(response, "idle\nlast error: x")
 
     def test_stopped_status_does_not_start_daemon(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -327,7 +343,7 @@ class DiagnosticTests(unittest.TestCase):
             path = Path(temp_dir) / "not-created" / "sonify.log"
             with patch.dict(os.environ, {"SONIFY_LOG_FILE": str(path)}):
                 self.assertIsNone(diagnostics.configure_logging())
-                diagnostics.LOGGER.error("test error")
+                instrumentation.LOGGER.error("test error")
                 self.assertFalse(path.parent.exists())
 
     def test_disabling_debug_closes_file_and_stops_writes(self):
@@ -335,10 +351,10 @@ class DiagnosticTests(unittest.TestCase):
             path = Path(temp_dir) / "sonify.log"
             with patch.dict(os.environ, {"SONIFY_LOG_FILE": str(path)}):
                 diagnostics.configure_logging(True)
-                diagnostics.LOGGER.debug("first event")
+                instrumentation.LOGGER.debug("first event")
                 before = path.read_bytes()
                 diagnostics.configure_logging(False)
-                diagnostics.LOGGER.error("must not be written")
+                instrumentation.LOGGER.error("must not be written")
                 self.assertEqual(path.read_bytes(), before)
 
     def test_log_rotation_is_bounded_across_processes(self):
@@ -378,12 +394,12 @@ class DiagnosticTests(unittest.TestCase):
                 contextlib.redirect_stderr(io.StringIO()) as output,
             ):
                 self.assertIsNone(diagnostics.configure_logging(debug=True))
-                diagnostics.LOGGER.info("still works")
+                instrumentation.LOGGER.info("still works")
                 self.assertIn("still works", output.getvalue())
-                for handler in diagnostics.LOGGER.handlers[:]:
-                    diagnostics.LOGGER.removeHandler(handler)
+                for handler in instrumentation.LOGGER.handlers[:]:
+                    instrumentation.LOGGER.removeHandler(handler)
                     handler.close()
-                diagnostics.LOGGER.addHandler(logging.NullHandler())
+                instrumentation.LOGGER.addHandler(logging.NullHandler())
 
     def test_player_diagnostic_is_bounded_and_hides_urls(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -392,7 +408,7 @@ class DiagnosticTests(unittest.TestCase):
                 "x" * 5000 + " device failed https://example.com/?key=secret"
             )
             with self.assertLogs("sonify", level="ERROR") as logs:
-                message = diagnostics.playback_error(path, 1)
+                message = instrumentation.playback_error(path, 1)
             self.assertIn("mã thoát 1", message)
             self.assertIn("device failed", logs.output[0])
             self.assertNotIn("secret", logs.output[0])
@@ -404,7 +420,7 @@ class DiagnosticTests(unittest.TestCase):
             with patch.dict(os.environ, {"SONIFY_LOG_FILE": str(path)}):
                 diagnostics.configure_logging(debug=True)
                 try:
-                    with diagnostics.stage("test"):
+                    with instrumentation.stage("test"):
                         raise RuntimeError(
                             "private selected text https://example.com/?key=secret"
                         )
@@ -417,10 +433,10 @@ class DiagnosticTests(unittest.TestCase):
                 self.assertNotIn("private selected text", content)
                 self.assertNotIn("secret", content)
                 self.assertEqual(path.stat().st_mode & 0o777, 0o600)
-                for handler in diagnostics.LOGGER.handlers[:]:
-                    diagnostics.LOGGER.removeHandler(handler)
+                for handler in instrumentation.LOGGER.handlers[:]:
+                    instrumentation.LOGGER.removeHandler(handler)
                     handler.close()
-                diagnostics.LOGGER.addHandler(logging.NullHandler())
+                instrumentation.LOGGER.addHandler(logging.NullHandler())
 
     def test_doctor_does_not_use_selection_or_network(self):
         with (

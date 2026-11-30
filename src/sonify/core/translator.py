@@ -6,30 +6,16 @@ import threading
 import time
 from collections import OrderedDict
 from dataclasses import dataclass
-from typing import Literal
 
 import requests
 
+from .errors import TranslationError
 from .instrumentation import LOGGER, stage
 from .result import Err, Ok, Result
 
+__all__ = ["TranslationError", "clear_translation_cache", "split_text", "translate"]
+
 REGIONAL_CODES = {"en": "en-US", "vi": "vi-VN", "zh-cn": "zh-CN", "zh-tw": "zh-TW"}
-
-
-@dataclass(frozen=True)
-class TranslationError:
-    code: Literal[
-        "invalid_input",
-        "unsupported_language",
-        "request",
-        "response",
-        "providers",
-        "cancelled",
-    ]
-    message: str
-
-    def __str__(self) -> str:
-        return self.message
 
 
 GOOGLE_NEW_URL = "https://translate-pa.googleapis.com/v1/translate"
@@ -50,6 +36,12 @@ _PARAGRAPH_BREAK = re.compile(r"\r?\n[ \t]*\r?\n")
 class _Chunk:
     text: str
     separator: str
+
+
+def _request_detail(exc: requests.RequestException) -> str:
+    """Describe a request failure without the URL, query text or API key."""
+    status = exc.response.status_code if exc.response is not None else None
+    return f"HTTP {status}" if status is not None else type(exc).__name__
 
 
 def clear_translation_cache() -> None:
@@ -90,17 +82,20 @@ def _split_chunks(value: str, limit: int) -> Result[list[_Chunk], TranslationErr
     while start < len(value):
         end = start
         size = 0
-        word_boundary = sentence_boundary = paragraph_boundary = None
+        word_boundary = None
+        # Boundaries before half the budget would waste a request on a tiny chunk.
+        sentence_boundary = paragraph_boundary = None
+        minimum = limit // 2
         while end < len(value):
             # A separator may lie just outside the byte budget; the preceding
             # text still fits and can be sent without that separator.
             if value[end].isspace() and end > start and not value[end - 1].isspace():
                 word_boundary = end
-                if value[end - 1] in ".!?。！？":
+                if size >= minimum and value[end - 1] in ".!?。！？":
                     last_word = value[max(start, end - 20) : end].rsplit(None, 1)[-1]
                     if last_word.lower().rstrip(".") not in _ABBREVIATIONS:
                         sentence_boundary = end
-                if _PARAGRAPH_BREAK.match(value, end):
+                if size >= minimum and _PARAGRAPH_BREAK.match(value, end):
                     paragraph_boundary = end
             size += len(value[end].encode("utf-8"))
             if size > limit:
@@ -174,7 +169,7 @@ def translate_mymemory(
         )
         response.raise_for_status()
     except requests.RequestException as exc:
-        return Err(TranslationError("request", f"MyMemory: {exc}"))
+        return Err(TranslationError("request", f"MyMemory: {_request_detail(exc)}"))
     try:
         data = response.json()
     except ValueError:
@@ -231,9 +226,7 @@ def _google_trans_new(
         response.raise_for_status()
     except requests.RequestException as exc:
         # RequestException strings may contain the URL, input text and API key.
-        status = exc.response.status_code if exc.response is not None else None
-        detail = f"HTTP {status}" if status is not None else type(exc).__name__
-        return Err(TranslationError("request", f"Google JSON: {detail}"))
+        return Err(TranslationError("request", f"Google JSON: {_request_detail(exc)}"))
     try:
         data = response.json()
     except ValueError:
@@ -329,7 +322,7 @@ def _translate_google_mobile(
         )
         response.raise_for_status()
     except requests.RequestException as exc:
-        return Err(TranslationError("request", f"Google: {exc}"))
+        return Err(TranslationError("request", f"Google: {_request_detail(exc)}"))
     soup = BeautifulSoup(response.text, "html.parser")
     element = soup.select_one("div.t0, div.result-container")
     if element is None:

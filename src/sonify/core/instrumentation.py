@@ -25,6 +25,11 @@ def log_failure(stage: str, exc: BaseException) -> None:
             )
 
 
+def redact_urls(value: str) -> str:
+    """Hide URLs, which may carry selected text or keys, in diagnostics."""
+    return re.sub(r"https?://\S+", "[URL]", value)
+
+
 def playback_error(audio: Path, returncode: int) -> str:
     """Record a bounded player diagnostic before temporary files are removed."""
     try:
@@ -35,7 +40,7 @@ def playback_error(audio: Path, returncode: int) -> str:
     except OSError:
         detail = ""
     if detail:
-        detail = re.sub(r"https?://\S+", "[URL]", detail)
+        detail = redact_urls(detail)
         LOGGER.error("playback returncode=%s diagnostic=%s", returncode, detail)
     return f"Không thể phát âm thanh (mã thoát {returncode})."
 

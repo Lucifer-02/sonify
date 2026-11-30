@@ -49,6 +49,13 @@ class TranslationPerformanceTests(unittest.TestCase):
                         "".join(c.text + c.separator for c in chunks.value), value
                     )
 
+    def test_early_paragraph_break_does_not_create_tiny_chunk(self):
+        value = "Short intro.\n\n" + "word " * 20
+        chunks = translator.split_text(value.strip(), 60)
+        assert isinstance(chunks, Ok)
+        self.assertGreater(len(chunks.value[0].encode("utf-8")), 30)
+        self.assertTrue(chunks.value[0].startswith("Short intro.\n\nword"))
+
     def test_larger_requests_reduce_call_count(self):
         value = "This is a sentence with context. " * 100
         before = translator.split_text(value, 450)

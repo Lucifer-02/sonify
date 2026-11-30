@@ -79,6 +79,22 @@ class GoogleNewTests(unittest.TestCase):
         self.assertNotIn("secret-key", result.error.message)
         self.assertNotIn("private-text", result.error.message)
 
+    @patch("requests.get")
+    def test_fallback_http_errors_do_not_expose_text(self, get):
+        response = requests.Response()
+        response.status_code = 429
+        get.return_value.raise_for_status.side_effect = requests.HTTPError(
+            "https://example.test?q=private-text", response=response
+        )
+        for result in (
+            translator._translate_google_mobile("private-text", "en", "vi"),
+            translator.translate_mymemory("private-text", "en", "vi"),
+        ):
+            self.assertIsInstance(result, Err)
+            assert isinstance(result, Err)
+            self.assertIn("429", result.error.message)
+            self.assertNotIn("private-text", result.error.message)
+
     def test_reuses_supplied_session(self):
         session = Mock()
         session.get.return_value.json.return_value = {"translation": "Xin chào"}

@@ -12,18 +12,24 @@ import threading
 import time
 from functools import partial
 from pathlib import Path
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
-from ..core import translator, tts
-from ..core.errors import SonifyError
+from ..core import tts
+from ..core.errors import SonifyError, TranslationError
 from ..core.instrumentation import LOGGER, log_failure
-from ..core.orchestration import Orchestrator
 from ..core.processes import stop_process
 from ..diagnostics import configure_logging
 from . import audio, selection, usage
 from .paths import runtime_dir, voice_dir
 
+if TYPE_CHECKING:
+    from ..core.orchestration import Orchestrator
+
+# Every hotkey press runs a short-lived client through send(). Only serve()
+# imports the orchestration and translation stack (requests, urllib3).
+
 MAX_REQUEST_BYTES = 1_000_000
+MAX_RESPONSE_BYTES = 65_536
 STARTUP_TIMEOUT = 5.0
 
 
@@ -88,6 +94,29 @@ def validate_request(value: object) -> dict[str, str | None]:
     return request
 
 
+def status_response(controller: Orchestrator) -> str:
+    """Describe the job state, last failure and selection-archive counters."""
+    with controller.lock:
+        response = controller.state.name.lower()
+        error = controller.last_error
+    if error is not None:
+        # Only user-facing messages are shown; other exceptions may hold URLs.
+        detail = (
+            str(error)
+            if isinstance(error, (SonifyError, TranslationError))
+            else type(error).__name__
+        )
+        response += f"\nlast error: {detail[:1000]}"
+    recording = usage.stats()
+    if recording is not None:
+        response += (
+            f"\nselections: enabled={int(recording.enabled)}"
+            f" pending={recording.pending} written={recording.written}"
+            f" dropped={recording.dropped} failed={recording.failed}"
+        )
+    return response
+
+
 def handle_connection(connection: socket.socket, controller: Orchestrator) -> bool:
     """Handle one client; malformed or disconnected clients do not kill the daemon."""
     try:
@@ -114,25 +143,7 @@ def handle_connection(connection: socket.socket, controller: Orchestrator) -> bo
             controller.stop()
             response = "daemon stopped"
         else:
-            with controller.lock:
-                response = controller.state.name.lower()
-                error = controller.last_error
-                if error is not None:
-                    detail = (
-                        str(error)
-                        if isinstance(error, (SonifyError, translator.TranslationError))
-                        else type(error).__name__
-                    )
-                    # Keep status below the client's receive buffer, including
-                    # when the diagnostic contains multibyte characters.
-                    response += f"\nlast error: {detail[:1000]}"
-            recording = usage.stats()
-            if recording is not None:
-                response += (
-                    f"\nselections: enabled={int(recording.enabled)}"
-                    f" pending={recording.pending} written={recording.written}"
-                    f" dropped={recording.dropped} failed={recording.failed}"
-                )
+            response = status_response(controller)
         try:
             connection.sendall(response.encode("utf-8"))
         except OSError as exc:
@@ -150,6 +161,8 @@ def handle_connection(connection: socket.socket, controller: Orchestrator) -> bo
 
 
 def serve() -> None:
+    from ..core.orchestration import Orchestrator
+
     configure_logging(os.environ.get("SONIFY_DEBUG") == "1")
     usage.configure(os.environ.get("SONIFY_RECORD_SELECTIONS") == "1")
     path = socket_path()
@@ -193,6 +206,18 @@ def serve() -> None:
         LOGGER.info("daemon stopped")
 
 
+def _receive_response(client: socket.socket) -> str:
+    """Read until the daemon closes the connection; one recv may be partial."""
+    chunks = []
+    size = 0
+    while chunk := client.recv(8192):
+        size += len(chunk)
+        if size > MAX_RESPONSE_BYTES:
+            raise ConnectionError("response too large")
+        chunks.append(chunk)
+    return b"".join(chunks).decode("utf-8")
+
+
 def send(request: dict[str, str | None]) -> str:
     request = validate_request(request)
     payload = json.dumps(request).encode("utf-8")
@@ -207,7 +232,7 @@ def send(request: dict[str, str | None]) -> str:
             try:
                 client.sendall(payload)
                 client.shutdown(socket.SHUT_WR)
-                response = client.recv(8192).decode("utf-8")
+                response = _receive_response(client)
                 if not response:
                     raise ConnectionResetError("empty response")
             except (OSError, UnicodeError) as exc:

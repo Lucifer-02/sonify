@@ -73,6 +73,24 @@ class EngineCliTests(unittest.TestCase):
         self.assertEqual(request["fast_tts_jobs"], "12")
         self.assertEqual(request["record_selections"], "1")
 
+    def test_rejects_no_play_where_audio_is_the_purpose(self):
+        for extra in (["--speak-text", "Xin chào"], ["--toggle"], ["--install-hotkey"]):
+            with (
+                self.subTest(extra=extra[0]),
+                patch.object(sys, "argv", ["sonify", "--no-play", *extra]),
+                patch("sonify.cli.audio.speak") as speak,
+                patch("sonify.platform.background.send") as send,
+                patch("sonify.cli.install_hotkey") as install,
+                contextlib.redirect_stderr(io.StringIO()) as errors,
+                self.assertRaises(SystemExit) as raised,
+            ):
+                cli.main()
+            self.assertEqual(raised.exception.code, 1)
+            self.assertIn("--no-play", errors.getvalue())
+            speak.assert_not_called()
+            send.assert_not_called()
+            install.assert_not_called()
+
     def test_rejects_online_and_offline_as_engine_names(self):
         for name in ("online", "offline"):
             with (
@@ -144,6 +162,15 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(
             run.call_args.args[0], ["xclip", "-selection", "primary", "-out"]
         )
+
+    @patch.dict(os.environ, {"DISPLAY": ":1"})
+    @patch("sonify.platform.selection.shutil.which", return_value="/usr/bin/xclip")
+    def test_invalid_utf8_selection_is_replaced_not_fatal(self, _which):
+        script = "import sys; sys.stdout.buffer.write(b'caf\\xe9 ok')"
+        with patch.dict(
+            extract_text.COMMANDS, {"xclip": [sys.executable, "-c", script]}
+        ):
+            self.assertEqual(extract_text.selected_text(), "caf\ufffd ok")
 
     @patch.dict(os.environ, {"DISPLAY": ":1"})
     @patch("sonify.platform.selection.shutil.which", return_value="/usr/bin/xclip")

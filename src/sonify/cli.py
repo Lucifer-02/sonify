@@ -4,10 +4,9 @@ import argparse
 import os
 import sys
 import tempfile
-from importlib.metadata import version
 from pathlib import Path
 
-from .core import translator, tts
+from .core import tts
 from .core.errors import SonifyError
 from .core.instrumentation import LOGGER, log_failure, stage
 from .core.result import Err
@@ -17,14 +16,25 @@ from .platform.hotkey import install_hotkey
 from .platform.paths import voice_dir
 
 
+class _VersionAction(argparse.Action):
+    """Read package metadata only when --version is requested."""
+
+    def __init__(self, option_strings: list[str], dest: str, **kwargs) -> None:
+        super().__init__(option_strings, dest, nargs=0, help="In phiên bản và thoát")
+
+    def __call__(self, parser, namespace, values, option_string=None) -> None:
+        from importlib.metadata import version
+
+        print(f"sonify {version('sonify')}")
+        parser.exit()
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the CLI parser without running application actions."""
     parser = argparse.ArgumentParser(
         description="Dịch và đọc văn bản đang bôi đen trên X11 hoặc Wayland."
     )
-    parser.add_argument(
-        "--version", action="version", version=f"sonify {version('sonify')}"
-    )
+    parser.add_argument("--version", action=_VersionAction)
     actions = parser.add_mutually_exclusive_group()
     parser.add_argument(
         "--debug", action="store_true", help="Ghi log chi tiết để chẩn đoán lỗi"
@@ -109,6 +119,49 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _validate(args: argparse.Namespace) -> None:
+    """Reject invalid option combinations and normalize paths and limits."""
+    if args.fast_tts_bin:
+        binary_path = Path(args.fast_tts_bin).expanduser()
+        if binary_path.is_file():
+            args.fast_tts_bin = str(binary_path.resolve())
+    if not 0.5 <= args.speed <= 2.0:
+        raise SonifyError("Tốc độ phát phải từ 0.5 đến 2.0.")
+    args.fast_tts_jobs = tts.fast_tts_jobs(args.fast_tts_jobs)
+    if args.voice and args.tts_engine != "piper":
+        raise SonifyError("--voice chỉ dùng với engine piper.")
+    if args.no_play and (
+        args.speak_text is not None or args.toggle or args.install_hotkey
+    ):
+        raise SonifyError(
+            "--no-play không dùng với --speak-text, --toggle hoặc --install-hotkey."
+        )
+
+
+def _daemon_request(
+    args: argparse.Namespace, *, debug: bool, record_selections: bool
+) -> dict[str, str | None]:
+    """Build the IPC request for --stop-daemon, --status or --toggle."""
+    if args.stop_daemon:
+        return {"action": "stop"}
+    if args.status:
+        return {"action": "status"}
+    return {
+        "action": "toggle",
+        "target": args.to,
+        "source": args.source,
+        "voice": args.voice,
+        "tts_engine": args.tts_engine,
+        "speed": str(args.speed),
+        "text": args.text,
+        "selection_backend": args.selection_backend,
+        "fast_tts_bin": args.fast_tts_bin,
+        "fast_tts_jobs": str(args.fast_tts_jobs),
+        "debug": "1" if debug else "0",
+        "record_selections": "1" if record_selections else "0",
+    }
+
+
 def _run(args: argparse.Namespace) -> None:
     """Configure the application and dispatch the requested action."""
     debug = args.debug or os.environ.get("SONIFY_DEBUG") == "1"
@@ -128,15 +181,7 @@ def _run(args: argparse.Namespace) -> None:
             f"Sonify log: {configured_log or 'stderr (không ghi được file log)'}",
             file=sys.stderr,
         )
-    if args.fast_tts_bin:
-        binary_path = Path(args.fast_tts_bin).expanduser()
-        if binary_path.is_file():
-            args.fast_tts_bin = str(binary_path.resolve())
-    if not 0.5 <= args.speed <= 2.0:
-        raise SonifyError("Tốc độ phát phải từ 0.5 đến 2.0.")
-    args.fast_tts_jobs = tts.fast_tts_jobs(args.fast_tts_jobs)
-    if args.voice and args.tts_engine != "piper":
-        raise SonifyError("--voice chỉ dùng với engine piper.")
+    _validate(args)
     if args.install_hotkey:
         install_hotkey(
             args.binding,
@@ -159,31 +204,10 @@ def _run(args: argparse.Namespace) -> None:
     if args.stop_daemon or args.status or args.toggle:
         from .platform.background import send
 
-    if args.stop_daemon:
-        print(send({"action": "stop"}))
-        return
-    if args.status:
-        print(send({"action": "status"}))
-        return
-    if args.toggle:
-        print(
-            send(
-                {
-                    "action": "toggle",
-                    "target": args.to,
-                    "source": args.source,
-                    "voice": args.voice,
-                    "tts_engine": args.tts_engine,
-                    "speed": str(args.speed),
-                    "text": args.text,
-                    "selection_backend": args.selection_backend,
-                    "fast_tts_bin": args.fast_tts_bin,
-                    "fast_tts_jobs": str(args.fast_tts_jobs),
-                    "debug": "1" if debug else "0",
-                    "record_selections": "1" if record_selections else "0",
-                }
-            )
+        request = _daemon_request(
+            args, debug=debug, record_selections=record_selections
         )
+        print(send(request))
         return
     usage.configure(record_selections)
     _run_foreground(args)
@@ -191,6 +215,10 @@ def _run(args: argparse.Namespace) -> None:
 
 def _run_foreground(args: argparse.Namespace) -> None:
     """Translate input and play speech for a single foreground invocation."""
+    # Imported here so hotkey toggles, which only talk to the daemon, skip
+    # loading requests and the translation providers.
+    from .core import translator
+
     translated = args.speak_text
     if translated is None:
         if args.text is not None:
@@ -208,7 +236,7 @@ def _run_foreground(args: argparse.Namespace) -> None:
             raise SystemExit(1)
         translated = result.value
         print(translated, flush=True)
-    if args.speak_text is not None or not args.no_play:
+    if not args.no_play:
         with tempfile.TemporaryDirectory(prefix="sonify-") as temp_dir:
             audio.speak(
                 translated,

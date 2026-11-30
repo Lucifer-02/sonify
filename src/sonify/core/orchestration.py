@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Protocol
 
 from . import translator, tts
-from .errors import SonifyError
+from .errors import SonifyError, TranslationError
 from .instrumentation import LOGGER, log_failure, stage
 from .processes import stop_process, wait_playback
 from .result import Err
@@ -31,6 +31,11 @@ class Synthesize(Protocol):
         fast_tts_bin: str | None,
         fast_tts_jobs: int,
     ) -> Path: ...
+
+
+# Unfinished workers kept before new jobs are refused, so repeated hotkey
+# presses cannot accumulate threads blocked on network or Piper.
+MAX_WORKERS = 4
 
 
 class State(Enum):
@@ -67,8 +72,7 @@ class Orchestrator:
         start_playback: Callable[[Path, float], subprocess.Popen[bytes]],
         *,
         synthesis_wait: float = 10.0,
-        on_error: Callable[[str, Exception | translator.TranslationError], None]
-        | None = None,
+        on_error: Callable[[str, Exception | TranslationError], None] | None = None,
     ) -> None:
         self.lock = threading.Lock()
         self.synthesis_lock = threading.Lock()
@@ -78,7 +82,7 @@ class Orchestrator:
         self.cancelling: set[Job] = set()
         self.closed = False
         # Read and update under self.lock, alongside the current job's state.
-        self.last_error: Exception | translator.TranslationError | None = None
+        self.last_error: Exception | TranslationError | None = None
         self.synthesis_wait = synthesis_wait
         self.on_error = on_error
         self.extract = extract
@@ -104,7 +108,7 @@ class Orchestrator:
             if self.current is not None:
                 self._cancel_locked()
                 return "stopped"
-            if len(self.workers) >= 4:
+            if len(self.workers) >= MAX_WORKERS:
                 raise SonifyError("Tác vụ cũ chưa thoát; hãy thử lại sau vài giây.")
             job = Job()
             worker = threading.Thread(
@@ -165,7 +169,7 @@ class Orchestrator:
             return True
 
     def _run(self, job: Job, request: Mapping[str, str | None]) -> None:
-        failure: Exception | translator.TranslationError | None = None
+        failure: Exception | TranslationError | None = None
         try:
             if job.cancelled.is_set():
                 return

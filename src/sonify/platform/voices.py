@@ -13,15 +13,21 @@ def download_voice(voice: str) -> None:
         raise SonifyError("Dùng tên giọng Piper, ví dụ vi_VN-vais1000-medium.")
     destination = voice_dir()
     destination.mkdir(parents=True, exist_ok=True)
-    subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "piper.download_voices",
-            "--data-dir",
-            str(destination),
-            voice,
-        ],
-        check=True,
-    )
+    try:
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "piper.download_voices",
+                "--data-dir",
+                str(destination),
+                voice,
+            ],
+            check=True,
+        )
+    except subprocess.CalledProcessError as exc:
+        raise SonifyError(
+            f"Không tải được giọng Piper {voice} (mã thoát {exc.returncode}). "
+            "Kiểm tra tên giọng và kết nối mạng."
+        ) from exc
     tts.model_path(voice, destination)

@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Literal
 
 from .errors import SonifyError
-from .instrumentation import LOGGER, stage
+from .instrumentation import LOGGER, redact_urls, stage
 from .processes import stop_process
 
 Engine = Literal["piper", "gtts", "auto", "fast-tts"]
@@ -196,7 +196,7 @@ def _synthesize_fast_tts(
             process.stderr.close()
     if process.returncode != 0:
         LOGGER.error("engine=fast-tts returncode=%s", process.returncode)
-        detail = stderr.decode("utf-8", errors="replace").strip()[-500:]
+        detail = redact_urls(stderr.decode("utf-8", errors="replace")).strip()[-500:]
         raise SonifyError(f"fast-tts thất bại: {detail or process.returncode}")
     if not audio.is_file() or audio.stat().st_size == 0:
         raise SonifyError("fast-tts không tạo được âm thanh MP3.")

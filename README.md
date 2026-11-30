@@ -100,7 +100,7 @@ Có thể đổi giữa `ffplay` và `mpv` bằng cách cài trình phát mong m
 uv run sonify --to en --install-hotkey --binding F3 --fast-tts-bin ../fast_tts/target/release/fast-tts
 ```
 
-Giọng Piper mặc định có tên cho `vi` và `en`; cần tải giọng tương ứng bằng `--download-voice` trước khi dùng offline. `--voice` chỉ dùng với Piper, để chọn mô hình đã tải hoặc đường dẫn `.onnx`. gTTS dùng mã ngôn ngữ từ `--to`. Có thể thử dịch không phát âm bằng `uv run sonify --text 'Hello world' --no-play`. Nếu nhận diện sai ngôn ngữ nguồn, dùng `--from en`.
+Giọng Piper mặc định có tên cho `vi` và `en`; cần tải giọng tương ứng bằng `--download-voice` trước khi dùng offline. `--voice` chỉ dùng với Piper, để chọn mô hình đã tải hoặc đường dẫn `.onnx`. gTTS dùng mã ngôn ngữ từ `--to`. Có thể thử dịch không phát âm bằng `uv run sonify --text 'Hello world' --no-play`. `--no-play` chỉ dùng khi dịch ở tiền cảnh; Sonify báo lỗi nếu kết hợp với `--speak-text`, `--toggle` hoặc `--install-hotkey`. Nếu nhận diện sai ngôn ngữ nguồn, dùng `--from en`.
 
 Nếu không dùng GNOME, tạo phím tắt trong cài đặt desktop với lệnh tuyệt đối `/đường/dẫn/sonify/.venv/bin/sonify --toggle --to vi --fast-tts-bin /đường/dẫn/fast-tts`. Trên GNOME, lệnh `--install-hotkey` chỉ thay đổi mục phím tắt tên `sonify`, giữ các mục phím tắt khác.
 

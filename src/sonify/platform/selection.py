@@ -47,7 +47,9 @@ def selected_text(backend: str = "auto") -> str:
         result = subprocess.run(
             COMMANDS[chosen],
             capture_output=True,
-            text=True,
+            # Selections may hold bytes from any application; never fail on them.
+            encoding="utf-8",
+            errors="replace",
             timeout=3,
             check=True,
         )
