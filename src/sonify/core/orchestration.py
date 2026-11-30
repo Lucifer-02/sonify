@@ -83,6 +83,8 @@ class Orchestrator:
         self.closed = False
         # Read and update under self.lock, alongside the current job's state.
         self.last_error: Exception | TranslationError | None = None
+        # Keeps HTTPS connections warm between hotkey presses.
+        self.sessions = translator.SessionPool(max_idle=MAX_WORKERS)
         self.synthesis_wait = synthesis_wait
         self.on_error = on_error
         self.extract = extract
@@ -141,6 +143,9 @@ class Orchestrator:
         for worker in workers:
             if worker is not threading.current_thread() and worker.ident is not None:
                 worker.join(timeout=max(0, deadline - time.monotonic()))
+        # Workers still running return their session to the closed pool,
+        # which closes it instead of keeping it idle.
+        self.sessions.close()
 
     def stop(self) -> None:
         with self.lock:
@@ -184,6 +189,7 @@ class Orchestrator:
                 str(request["target"]),
                 str(request["source"]),
                 cancelled=job.cancelled,
+                session_pool=self.sessions,
             )
             if isinstance(result, Err):
                 if not job.cancelled.is_set():

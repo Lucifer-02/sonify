@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from sonify.core import tts
-from sonify.core.errors import SonifyError
+from sonify.core.errors import SonifyError, user_message
 from sonify.platform import audio, voices
 
 
@@ -133,7 +133,7 @@ class FastTtsInputTests(unittest.TestCase):
             self.assertEqual(audio.read_bytes(), b"old")
             self.assertEqual(list(directory.iterdir()), [audio])
 
-    def test_fast_tts_error_hides_request_urls(self):
+    def test_shown_fast_tts_error_hides_request_urls(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             process = Mock(returncode=1)
             process.communicate.return_value = (
@@ -149,8 +149,9 @@ class FastTtsInputTests(unittest.TestCase):
                 tts.synthesize_fast_tts(
                     "private-text", "vi", Path(temp_dir) / "audio.mp3"
                 )
-        self.assertIn("[URL]", str(raised.exception))
-        self.assertNotIn("private-text", str(raised.exception))
+        shown = user_message(raised.exception)
+        self.assertIn("[URL]", shown)
+        self.assertNotIn("private-text", shown)
 
     def test_failed_synthesis_cleans_reserved_output(self):
         with tempfile.TemporaryDirectory() as temp_dir:

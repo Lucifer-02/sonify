@@ -22,7 +22,7 @@ from sonify.core.errors import SonifyError
 from sonify.core.orchestration import Job, Orchestrator, State
 from sonify.core.processes import stop_process
 from sonify.core.result import Err, Ok
-from sonify.platform import audio, background
+from sonify.platform import audio, background, ipc
 
 
 class RequestTests(unittest.TestCase):
@@ -82,10 +82,10 @@ class RequestTests(unittest.TestCase):
             {"action": "toggle", "record_selections": True},
         ):
             with self.subTest(value=value), self.assertRaises(SonifyError):
-                background.validate_request(value)
+                ipc.validate_request(value)
 
     def test_toggle_has_valid_defaults(self):
-        request = background.validate_request({"action": "toggle"})
+        request = ipc.validate_request({"action": "toggle"})
         self.assertEqual(request["target"], "vi")
         self.assertEqual(request["source"], "auto")
         self.assertEqual(request["speed"], "2.0")
@@ -107,51 +107,45 @@ class RequestTests(unittest.TestCase):
                 client.close()
                 server.close()
 
+    @contextlib.contextmanager
+    def _daemon_replying(self, *chunks: bytes):
+        """Fake a reachable daemon socket whose recv() returns ``chunks``."""
+        connection = Mock()
+        connection.recv.side_effect = [*chunks, b""]
+        factory = MagicMock()
+        factory.return_value.__enter__.return_value = connection
+        with (
+            tempfile.TemporaryDirectory() as temp_dir,
+            patch("sonify.platform.ipc.runtime_dir", return_value=Path(temp_dir)),
+            patch("sonify.platform.ipc.socket.socket", factory),
+        ):
+            yield connection
+
     def test_lost_response_does_not_spawn_or_retry_daemon(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-            connection = Mock()
-            connection.recv.return_value = b""
-            factory = MagicMock()
-            factory.return_value.__enter__.return_value = connection
-            with (
-                patch(
-                    "sonify.platform.background.runtime_dir",
-                    return_value=Path(temp_dir),
-                ),
-                patch("sonify.platform.background.socket.socket", factory),
-                patch("sonify.platform.background.subprocess.Popen") as spawn,
-                self.assertRaises(SonifyError),
-            ):
-                background.send({"action": "toggle"})
-            spawn.assert_not_called()
-            connection.sendall.assert_called_once()
+        with (
+            self._daemon_replying() as connection,
+            patch("sonify.platform.ipc.subprocess.Popen") as spawn,
+            self.assertRaises(SonifyError),
+        ):
+            ipc.send({"action": "toggle"})
+        spawn.assert_not_called()
+        connection.sendall.assert_called_once()
 
     def test_client_reads_response_split_across_packets(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-            connection = Mock()
-            connection.recv.side_effect = [b"idle\nlast ", b"error: x", b""]
-            factory = MagicMock()
-            factory.return_value.__enter__.return_value = connection
-            with (
-                patch(
-                    "sonify.platform.background.runtime_dir",
-                    return_value=Path(temp_dir),
-                ),
-                patch("sonify.platform.background.socket.socket", factory),
-            ):
-                response = background.send({"action": "status"})
-            self.assertEqual(response, "idle\nlast error: x")
+        with self._daemon_replying(b"idle\nlast ", b"error: x"):
+            response = ipc.send({"action": "status"})
+        self.assertEqual(response, "idle\nlast error: x")
 
     def test_stopped_status_does_not_start_daemon(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             with (
                 patch(
-                    "sonify.platform.background.runtime_dir",
+                    "sonify.platform.ipc.runtime_dir",
                     return_value=Path(temp_dir),
                 ),
-                patch("sonify.platform.background.subprocess.Popen") as spawn,
+                patch("sonify.platform.ipc.subprocess.Popen") as spawn,
             ):
-                self.assertEqual(background.send({"action": "status"}), "stopped")
+                self.assertEqual(ipc.send({"action": "status"}), "stopped")
             spawn.assert_not_called()
 
 
@@ -442,7 +436,7 @@ class DiagnosticTests(unittest.TestCase):
         with (
             patch.object(sys, "argv", ["sonify", "--doctor"]),
             patch("sonify.cli.configure_logging"),
-            patch("sonify.platform.background.send", return_value="stopped"),
+            patch("sonify.platform.ipc.send", return_value="stopped"),
             patch("sonify.cli.selection.selected_text") as selection,
             patch("requests.Session") as network,
             contextlib.redirect_stdout(io.StringIO()) as output,
@@ -477,13 +471,13 @@ class DaemonIntegrationTests(unittest.TestCase):
                         "XDG_SESSION_TYPE": "",
                     },
                 ),
-                patch("sonify.platform.background.subprocess.Popen", side_effect=spawn),
+                patch("sonify.platform.ipc.subprocess.Popen", side_effect=spawn),
             ):
                 try:
-                    self.assertEqual(background.send({"action": "toggle"}), "started")
+                    self.assertEqual(ipc.send({"action": "toggle"}), "started")
                     deadline = time.monotonic() + 5
                     while True:
-                        status = background.send({"action": "status"})
+                        status = ipc.send({"action": "status"})
                         if "last error:" in status or time.monotonic() >= deadline:
                             break
                         time.sleep(0.02)
@@ -494,7 +488,7 @@ class DaemonIntegrationTests(unittest.TestCase):
                     self.assertFalse(log.exists())
                 finally:
                     try:
-                        background.send({"action": "stop"})
+                        ipc.send({"action": "stop"})
                     finally:
                         for child in children:
                             stop_process(child)

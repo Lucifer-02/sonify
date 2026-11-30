@@ -2,11 +2,12 @@
 
 import contextlib
 import logging
-import re
 import time
 import traceback
 from collections.abc import Iterator
 from pathlib import Path
+
+from .errors import redact_urls
 
 LOGGER = logging.getLogger("sonify")
 LOGGER.addHandler(logging.NullHandler())
@@ -23,11 +24,6 @@ def log_failure(stage: str, exc: BaseException) -> None:
                 frame.lineno,
                 frame.name,
             )
-
-
-def redact_urls(value: str) -> str:
-    """Hide URLs, which may carry selected text or keys, in diagnostics."""
-    return re.sub(r"https?://\S+", "[URL]", value)
 
 
 def playback_error(audio: Path, returncode: int) -> str:

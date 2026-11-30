@@ -5,7 +5,7 @@ Sonify dịch đoạn văn bản đang bôi đen trên desktop X11 hoặc Waylan
 ## Cấu trúc
 
 - `src/sonify/core/`: lỗi dùng chung, nhận diện và dịch ngôn ngữ, chọn engine TTS, gọi binary `fast-tts`, và state machine điều phối `IDLE → EXTRACTING → TRANSLATING → SYNTHESIZING → PLAYING → IDLE`. Khi hủy, controller chuyển sang `CANCELLING` trong lúc worker cũ dọn dẹp, rồi về `IDLE`. Có thể bắt đầu tác vụ mới từ `CANCELLING`; worker cũ không thay đổi trạng thái của tác vụ mới.
-- `src/sonify/platform/`: đọc primary selection bằng `wl-paste`, `xclip` hoặc `xsel`; phát âm thanh, tải và lưu giọng, cài phím tắt GNOME, và tiến trình nền dùng Unix socket.
+- `src/sonify/platform/`: đọc primary selection bằng `wl-paste`, `xclip` hoặc `xsel`; phát âm thanh, tải và lưu giọng, cài phím tắt GNOME, client IPC nhẹ (`ipc.py`, chạy ở mỗi lần nhấn phím) và tiến trình nền dùng Unix socket (`background.py`).
 - `src/sonify/cli.py`: ghép các chức năng trên và xử lý lệnh người dùng.
 - `tests/`: kiểm thử bằng `unittest`; `tools/`: script benchmark.
 - `docs/benchmarks/`: báo cáo và dữ liệu benchmark đã lưu.
@@ -111,7 +111,7 @@ Google nhận tối đa 4500 byte UTF-8 mỗi đoạn và tự nhận diện ng�
 trắng; giữ xuống dòng và khoảng cách giữa các phần. Câu dài quá giới hạn vẫn cần
 chia nhỏ. Có thể dùng `--from en` để chỉ rõ ngôn ngữ nguồn.
 
-Một HTTP session được dùng cho toàn bộ tác vụ để tái sử dụng kết nối. Google thử endpoint JSON
+Một HTTP session được dùng cho toàn bộ tác vụ để tái sử dụng kết nối. Daemon giữ tối đa 4 session nhàn rỗi để dùng lại giữa các lần nhấn phím, bỏ qua bước bắt tay TLS; mỗi session chỉ được một tác vụ dùng tại một thời điểm và bị đóng nếu nhàn rỗi quá 60 giây (đo thực tế: Google bỏ kết nối nhàn rỗi trong khoảng 2–4 phút mà không báo). Lần chạy CLI riêng vẫn tạo session mới. Google thử endpoint JSON
 `translate-pa.googleapis.com/v1/translate` trước, rồi trang mobile khi JSON lỗi.
 Nếu cả hai lỗi, chỉ phần đó được dịch lại bằng MyMemory (đoạn tối đa 450 byte); nhận diện
 ngôn ngữ cục bộ chỉ dùng khi cần fallback. Các phần đã thành công được giữ lại.

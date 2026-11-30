@@ -12,7 +12,8 @@ from pathlib import Path
 
 from .core.errors import SonifyError
 from .core.instrumentation import LOGGER
-from .platform.paths import runtime_dir, voice_dir
+from .platform import ipc
+from .platform.paths import voice_dir
 from .platform.usage import usage_dir
 
 
@@ -99,10 +100,8 @@ def doctor(fast_tts_bin: str | None = None) -> str:
     lines.append(f"Log: {log_path()}")
     lines.append(f"Selection archive directory: {usage_dir()}")
     try:
-        lines.append(f"Socket: {runtime_dir() / 'control.sock'}")
-        from .platform.background import send
-
-        lines.append(f"Daemon: {send({'action': 'status'})}")
+        lines.append(f"Socket: {ipc.socket_path()}")
+        lines.append(f"Daemon: {ipc.send({'action': 'status'})}")
     except (OSError, RuntimeError, SonifyError) as exc:
         lines.append(f"Daemon: unavailable ({type(exc).__name__})")
     return "\n".join(lines)

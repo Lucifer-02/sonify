@@ -206,5 +206,82 @@ class TranslationPerformanceTests(unittest.TestCase):
         session.assert_not_called()
 
 
+class SessionPoolTests(unittest.TestCase):
+    def setUp(self):
+        translator.clear_translation_cache()
+        self.created: list[Mock] = []
+
+        def factory() -> Mock:
+            self.created.append(Mock())
+            return self.created[-1]
+
+        patcher = patch("requests.Session", side_effect=factory)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_consecutive_translations_reuse_one_session(self):
+        pool = translator.SessionPool(max_idle=4)
+        with patch(
+            "sonify.core.translator.translate_google", return_value=Ok("dịch")
+        ) as google:
+            translator.translate("One.", "vi", "en", session_pool=pool)
+            translator.translate("Two.", "vi", "en", session_pool=pool)
+        self.assertEqual(len(self.created), 1)
+        sessions = {call.kwargs["session"] for call in google.call_args_list}
+        self.assertEqual(sessions, set(self.created))
+        self.created[0].close.assert_not_called()
+
+    def test_concurrent_users_never_share_a_session(self):
+        pool = translator.SessionPool(max_idle=4)
+        with pool.session() as first, pool.session() as second:
+            self.assertIsNot(first, second)
+        with pool.session() as reused:
+            self.assertIn(reused, {first, second})
+        self.assertEqual(len(self.created), 2)
+
+    def test_all_expired_sessions_are_closed(self):
+        pool = translator.SessionPool(max_idle=4, idle_timeout=10.0)
+        now = 0.0
+        with patch("sonify.core.translator.time.monotonic", side_effect=lambda: now):
+            with pool.session(), pool.session():
+                pass
+            now = 11.0
+            with pool.session():
+                pass
+        first, second, new = self.created
+        first.close.assert_called_once()
+        second.close.assert_called_once()
+        new.close.assert_not_called()
+
+    def test_session_is_discarded_after_unexpected_error(self):
+        pool = translator.SessionPool(max_idle=4)
+        with self.assertRaises(RuntimeError), pool.session():
+            raise RuntimeError("unexpected")
+        with pool.session():
+            pass
+        broken, fresh = self.created
+        broken.close.assert_called_once()
+        fresh.close.assert_not_called()
+
+    def test_close_releases_idle_and_in_flight_sessions(self):
+        pool = translator.SessionPool(max_idle=4)
+        in_flight = pool.session()
+        in_flight.__enter__()
+        with pool.session():
+            pass
+        busy, idle = self.created
+        pool.close()
+        idle.close.assert_called_once()
+        busy.close.assert_not_called()
+        in_flight.__exit__(None, None, None)
+        busy.close.assert_called_once()
+
+    def test_idle_sessions_are_bounded(self):
+        pool = translator.SessionPool(max_idle=1)
+        with pool.session(), pool.session():
+            pass
+        self.assertEqual(sum(session.close.called for session in self.created), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

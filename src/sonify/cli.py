@@ -7,26 +7,13 @@ import tempfile
 from pathlib import Path
 
 from .core import tts
-from .core.errors import SonifyError
+from .core.errors import SonifyError, redact_urls, user_message
 from .core.instrumentation import LOGGER, log_failure, stage
 from .core.result import Err
 from .diagnostics import configure_logging, doctor, log_path
-from .platform import audio, selection, usage, voices
+from .platform import audio, ipc, selection, usage, voices
 from .platform.hotkey import install_hotkey
 from .platform.paths import voice_dir
-
-
-class _VersionAction(argparse.Action):
-    """Read package metadata only when --version is requested."""
-
-    def __init__(self, option_strings: list[str], dest: str, **kwargs) -> None:
-        super().__init__(option_strings, dest, nargs=0, help="In phiên bản và thoát")
-
-    def __call__(self, parser, namespace, values, option_string=None) -> None:
-        from importlib.metadata import version
-
-        print(f"sonify {version('sonify')}")
-        parser.exit()
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -34,7 +21,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Dịch và đọc văn bản đang bôi đen trên X11 hoặc Wayland."
     )
-    parser.add_argument("--version", action=_VersionAction)
+    parser.add_argument("--version", action="store_true", help="In phiên bản và thoát")
     actions = parser.add_mutually_exclusive_group()
     parser.add_argument(
         "--debug", action="store_true", help="Ghi log chi tiết để chẩn đoán lỗi"
@@ -202,12 +189,10 @@ def _run(args: argparse.Namespace) -> None:
         print(f"Đã tải giọng {args.download_voice} vào {voice_dir()}")
         return
     if args.stop_daemon or args.status or args.toggle:
-        from .platform.background import send
-
         request = _daemon_request(
             args, debug=debug, record_selections=record_selections
         )
-        print(send(request))
+        print(ipc.send(request))
         return
     usage.configure(record_selections)
     _run_foreground(args)
@@ -230,9 +215,8 @@ def _run_foreground(args: argparse.Namespace) -> None:
             raise SonifyError("Văn bản đầu vào trống.")
         result = translator.translate(original, args.to, args.source)
         if isinstance(result, Err):
-            message = str(result.error)
             LOGGER.error("cli translation failed code=%s", result.error.code)
-            print(message, file=sys.stderr)
+            print(user_message(result.error), file=sys.stderr)
             raise SystemExit(1)
         translated = result.value
         print(translated, flush=True)
@@ -251,7 +235,14 @@ def _run_foreground(args: argparse.Namespace) -> None:
 
 
 def main() -> None:
-    args = build_parser().parse_args()
+    parser = build_parser()
+    args = parser.parse_args()
+    if args.version:
+        # Package metadata is read only here, off the hotkey startup path.
+        from importlib.metadata import version
+
+        print(f"sonify {version('sonify')}")
+        parser.exit()
     try:
         _run(args)
     except KeyboardInterrupt:
@@ -259,7 +250,11 @@ def main() -> None:
         raise SystemExit(130) from None
     except Exception as exc:
         log_failure("cli", exc)
-        message = str(exc) if isinstance(exc, SonifyError) else f"Lỗi: {exc}"
+        message = (
+            user_message(exc)
+            if isinstance(exc, SonifyError)
+            else f"Lỗi: {redact_urls(str(exc))}"
+        )
         print(message, file=sys.stderr)
         raise SystemExit(1) from exc
     finally:

@@ -53,7 +53,7 @@ class HotkeyStartupTests(unittest.TestCase):
     def test_toggle_client_does_not_load_translation_stack(self):
         # Every hotkey press starts a CLI process; heavy imports add latency.
         script = (
-            "import sys, sonify.cli, sonify.platform.background\n"
+            "import sys, sonify.cli, sonify.platform.ipc, sonify.diagnostics\n"
             "heavy = {'requests', 'urllib3', 'importlib.metadata', "
             "'sonify.core.translator', 'sonify.core.orchestration'}\n"
             "print(sorted(heavy & set(sys.modules)))\n"

@@ -17,7 +17,7 @@ from unittest.mock import Mock, patch
 from sonify import cli, diagnostics
 from sonify.core.processes import stop_process
 from sonify.core.result import Ok
-from sonify.platform import background, usage
+from sonify.platform import background, ipc, usage
 
 
 def read_records(directory):
@@ -328,7 +328,7 @@ class RecordingIntegrationTests(unittest.TestCase):
         def completed_status():
             deadline = time.monotonic() + 5
             while True:
-                status = background.send({"action": "status"})
+                status = ipc.send({"action": "status"})
                 if status.startswith("idle\nlast error:") and "pending=0" in status:
                     return status
                 if time.monotonic() >= deadline:
@@ -356,7 +356,7 @@ class RecordingIntegrationTests(unittest.TestCase):
                         "PATH": f"{root}:{os.environ.get('PATH', '')}",
                     },
                 ),
-                patch("sonify.platform.background.subprocess.Popen", side_effect=spawn),
+                patch("sonify.platform.ipc.subprocess.Popen", side_effect=spawn),
             ):
                 try:
                     request: dict[str, str | None] = {
@@ -367,16 +367,16 @@ class RecordingIntegrationTests(unittest.TestCase):
                         "fast_tts_bin": str(root / "missing-tts"),
                         "record_selections": "1",
                     }
-                    self.assertEqual(background.send(request), "started")
+                    self.assertEqual(ipc.send(request), "started")
                     self.assertIn("enabled=1 pending=0 written=1", completed_status())
                     self.assertEqual(
-                        background.send(request | {"record_selections": "0"}), "started"
+                        ipc.send(request | {"record_selections": "0"}), "started"
                     )
                     self.assertIn("enabled=0 pending=0 written=1", completed_status())
                     self.assertFalse((root / "operational.log").exists())
                 finally:
                     try:
-                        background.send({"action": "stop"})
+                        ipc.send({"action": "stop"})
                     finally:
                         for child in children:
                             stop_process(child)

@@ -17,6 +17,26 @@ class StateMachineTests(unittest.TestCase):
         self.assertEqual(machine.state, State.EXTRACTING)
         thread.return_value.start.assert_called_once()
 
+    def test_translations_share_the_orchestrator_session_pool(self):
+        machine = Orchestrator(
+            Mock(return_value="Hello"), Mock(), Mock(), on_error=Mock()
+        )
+        failure = Err(translator.TranslationError("request", "offline"))
+        job = Job()
+        machine.current = job
+        machine.state = State.EXTRACTING
+        with patch(
+            "sonify.core.orchestration.translator.translate", return_value=failure
+        ) as translate:
+            machine._run(job, {"target": "vi", "source": "en", "text": "Hi"})
+        self.assertIs(translate.call_args.kwargs["session_pool"], machine.sessions)
+
+    def test_shutdown_closes_the_session_pool(self):
+        machine = Orchestrator(Mock(), Mock(), Mock())
+        with patch.object(machine.sessions, "close") as close:
+            machine.shutdown()
+        close.assert_called_once()
+
     def test_rejects_invalid_transition(self):
         machine = Orchestrator(Mock(), Mock(), Mock())
         with self.assertRaises(RuntimeError):

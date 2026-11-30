@@ -1,10 +1,12 @@
 """Free online translation with explicit success and error values."""
 
+import contextlib
 import os
 import re
 import threading
 import time
 from collections import OrderedDict
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 import requests
@@ -13,7 +15,13 @@ from .errors import TranslationError
 from .instrumentation import LOGGER, stage
 from .result import Err, Ok, Result
 
-__all__ = ["TranslationError", "clear_translation_cache", "split_text", "translate"]
+__all__ = [
+    "SessionPool",
+    "TranslationError",
+    "clear_translation_cache",
+    "split_text",
+    "translate",
+]
 
 REGIONAL_CODES = {"en": "en-US", "vi": "vi-VN", "zh-cn": "zh-CN", "zh-tw": "zh-TW"}
 
@@ -26,6 +34,10 @@ MYMEMORY_CHUNK_BYTES = 450
 CACHE_TTL = 600.0
 CACHE_MAX_ENTRIES = 128
 CACHE_MAX_ENTRY_BYTES = 65536
+# Idle sessions older than this are closed instead of reused. Measured against
+# the Google JSON endpoint (2026-11): reuse worked after 30-120 s idle, failed
+# after 240 s (the dropped connection went undetected), and recovered at 400 s.
+SESSION_IDLE_TIMEOUT = 60.0
 _cache: OrderedDict[tuple[str, str, str], tuple[float, str]] = OrderedDict()
 _cache_lock = threading.Lock()
 _ABBREVIATIONS = {"mr", "mrs", "ms", "dr", "prof", "ts", "ths", "tp", "q", "e.g", "i.e"}
@@ -42,6 +54,62 @@ def _request_detail(exc: requests.RequestException) -> str:
     """Describe a request failure without the URL, query text or API key."""
     status = exc.response.status_code if exc.response is not None else None
     return f"HTTP {status}" if status is not None else type(exc).__name__
+
+
+class SessionPool:
+    """Reuse HTTPS connections across translations in a long-lived process.
+
+    Each session is lent to one thread at a time, so a cancelled job that is
+    still finishing a request never shares a session with the next job.
+    """
+
+    def __init__(
+        self,
+        *,
+        max_idle: int,
+        idle_timeout: float = SESSION_IDLE_TIMEOUT,
+    ) -> None:
+        self.max_idle = max_idle
+        self.idle_timeout = idle_timeout
+        self._lock = threading.Lock()
+        self._idle: list[tuple[float, requests.Session]] = []
+        self._closed = False
+
+    @contextlib.contextmanager
+    def session(self) -> Iterator[requests.Session]:
+        session = self._acquire()
+        try:
+            yield session
+        except BaseException:
+            session.close()
+            raise
+        self._release(session)
+
+    def close(self) -> None:
+        with self._lock:
+            self._closed = True
+            idle, self._idle = self._idle, []
+        for _, session in idle:
+            session.close()
+
+    def _acquire(self) -> requests.Session:
+        with self._lock:
+            now = time.monotonic()
+            fresh = [(t, s) for t, s in self._idle if now - t < self.idle_timeout]
+            expired = [s for t, s in self._idle if now - t >= self.idle_timeout]
+            reused = fresh.pop()[1] if fresh else None
+            self._idle = fresh
+        for session in expired:
+            session.close()
+        LOGGER.debug("translation session=%s", "reused" if reused else "new")
+        return reused or requests.Session()
+
+    def _release(self, session: requests.Session) -> None:
+        with self._lock:
+            if not self._closed and len(self._idle) < self.max_idle:
+                self._idle.append((time.monotonic(), session))
+                return
+        session.close()
 
 
 def clear_translation_cache() -> None:
@@ -78,14 +146,13 @@ def _split_chunks(value: str, limit: int) -> Result[list[_Chunk], TranslationErr
         return Err(TranslationError("invalid_input", "Giới hạn dịch phải lớn hơn 0."))
     value = value.strip()
     chunks: list[_Chunk] = []
+    # Boundaries before half the budget would waste a request on a tiny chunk.
+    minimum = limit // 2
     start = 0
     while start < len(value):
         end = start
         size = 0
-        word_boundary = None
-        # Boundaries before half the budget would waste a request on a tiny chunk.
-        sentence_boundary = paragraph_boundary = None
-        minimum = limit // 2
+        word_boundary = sentence_boundary = paragraph_boundary = None
         while end < len(value):
             # A separator may lie just outside the byte budget; the preceding
             # text still fits and can be sent without that separator.
@@ -409,6 +476,7 @@ def _translate(
     target: str,
     source: str = "auto",
     cancelled: threading.Event | None = None,
+    session_pool: SessionPool | None = None,
 ) -> Result[str, TranslationError]:
     """Use Google with server detection; fall back only for failed chunks."""
     if not value.strip():
@@ -422,7 +490,10 @@ def _translate(
     if cached is not None:
         LOGGER.debug("translation cache=hit")
         return Ok(cached)
-    with requests.Session() as session:
+    sessions = (
+        session_pool.session() if session_pool is not None else requests.Session()
+    )
+    with sessions as session:
         result = _translate_parts(value, source, target, session, cancelled)
     if cancelled is not None and cancelled.is_set():
         return Err(TranslationError("cancelled", "Đã hủy dịch."))
@@ -437,10 +508,15 @@ def translate(
     source: str = "auto",
     *,
     cancelled: threading.Event | None = None,
+    session_pool: SessionPool | None = None,
 ) -> Result[str, TranslationError]:
-    """Translate with cancellation between requests and stage diagnostics."""
+    """Translate with cancellation between requests and stage diagnostics.
+
+    Without ``session_pool`` each call opens and closes its own HTTP session;
+    long-lived callers pass a pool to keep connections warm between calls.
+    """
     with stage("translation"):
-        result = _translate(value, target, source, cancelled)
+        result = _translate(value, target, source, cancelled, session_pool)
     if isinstance(result, Err):
         LOGGER.warning("translation failed code=%s", result.error.code)
     return result

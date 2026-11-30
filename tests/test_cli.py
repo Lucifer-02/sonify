@@ -64,7 +64,7 @@ class EngineCliTests(unittest.TestCase):
                     "12",
                 ],
             ),
-            patch("sonify.platform.background.send", return_value="started") as send,
+            patch("sonify.platform.ipc.send", return_value="started") as send,
             contextlib.redirect_stdout(io.StringIO()),
         ):
             cli.main()
@@ -79,7 +79,7 @@ class EngineCliTests(unittest.TestCase):
                 self.subTest(extra=extra[0]),
                 patch.object(sys, "argv", ["sonify", "--no-play", *extra]),
                 patch("sonify.cli.audio.speak") as speak,
-                patch("sonify.platform.background.send") as send,
+                patch("sonify.platform.ipc.send") as send,
                 patch("sonify.cli.install_hotkey") as install,
                 contextlib.redirect_stderr(io.StringIO()) as errors,
                 self.assertRaises(SystemExit) as raised,
@@ -168,7 +168,7 @@ class SelectionTests(unittest.TestCase):
     def test_invalid_utf8_selection_is_replaced_not_fatal(self, _which):
         script = "import sys; sys.stdout.buffer.write(b'caf\\xe9 ok')"
         with patch.dict(
-            extract_text.COMMANDS, {"xclip": [sys.executable, "-c", script]}
+            extract_text.COMMANDS, {"xclip": [sys.executable, "-I", "-S", "-c", script]}
         ):
             self.assertEqual(extract_text.selected_text(), "caf\ufffd ok")
 
