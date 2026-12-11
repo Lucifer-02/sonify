@@ -42,6 +42,12 @@ _cache: OrderedDict[tuple[str, str, str], tuple[float, str]] = OrderedDict()
 _cache_lock = threading.Lock()
 _ABBREVIATIONS = {"mr", "mrs", "ms", "dr", "prof", "ts", "ths", "tp", "q", "e.g", "i.e"}
 _PARAGRAPH_BREAK = re.compile(r"\r?\n[ \t]*\r?\n")
+# Chinese and Japanese are written without spaces, so these marks also end words.
+_CJK_SENTENCE_MARKS = "。！？｡"
+_CJK_MARKS = _CJK_SENTENCE_MARKS + "，、；､"
+_CLOSERS = "」』”’）】》〉｣)]"
+# A cut before these would strand punctuation at the start of the next chunk.
+_NO_CUT_BEFORE = _CJK_MARKS + _CLOSERS + "\"'"
 
 
 @dataclass(frozen=True)
@@ -164,6 +170,10 @@ def _split_chunks(value: str, limit: int) -> Result[list[_Chunk], TranslationErr
                         sentence_boundary = end
                 if size >= minimum and _PARAGRAPH_BREAK.match(value, end):
                     paragraph_boundary = end
+            if end > start and (mark := _cjk_mark(value, start, end)):
+                word_boundary = end
+                if size >= minimum and mark in _CJK_SENTENCE_MARKS:
+                    sentence_boundary = end
             size += len(value[end].encode("utf-8"))
             if size > limit:
                 break
@@ -184,6 +194,27 @@ def _split_chunks(value: str, limit: int) -> Result[list[_Chunk], TranslationErr
         chunks.append(_Chunk(value[start:boundary], value[boundary:next_start]))
         start = next_start
     return Ok(chunks)
+
+
+def _cjk_mark(value: str, start: int, end: int) -> str:
+    """Return the CJK mark that permits an unspaced cut at ``end``, if any."""
+    if value[end] in _NO_CUT_BEFORE or value[end].isspace():
+        return ""
+    last = end - 1
+    while last > start and value[last] in _CLOSERS:
+        last -= 1
+    return value[last] if value[last] in _CJK_MARKS else ""
+
+
+def _with_separator(translated: str, chunk: _Chunk, *, last: bool) -> str:
+    """Rejoin a translated chunk, spacing sentences that were cut without one."""
+    if last or chunk.separator:
+        return translated + chunk.separator
+    if translated[-1:].isspace() or translated.rstrip(_CLOSERS + "\"'").endswith(
+        tuple(_CJK_MARKS)
+    ):
+        return translated
+    return translated + " "
 
 
 def split_text(
@@ -426,7 +457,7 @@ def _translate_parts(
     )
     parts: list[str] = []
     fallback_source = source
-    for chunk in chunks.value:
+    for index, chunk in enumerate(chunks.value):
         if cancelled is not None and cancelled.is_set():
             return Err(TranslationError("cancelled", "Đã hủy dịch."))
         result = translate_google(
@@ -445,7 +476,7 @@ def _translate_parts(
             if isinstance(fallback_chunks, Err):
                 return fallback_chunks
             fallback_parts: list[str] = []
-            for small_chunk in fallback_chunks.value:
+            for small_index, small_chunk in enumerate(fallback_chunks.value):
                 if cancelled is not None and cancelled.is_set():
                     return Err(TranslationError("cancelled", "Đã hủy dịch."))
                 fallback = translate_mymemory(
@@ -462,9 +493,17 @@ def _translate_parts(
                             f"MyMemory: {fallback.error}",
                         )
                     )
-                fallback_parts.append(fallback.value + small_chunk.separator)
+                fallback_parts.append(
+                    _with_separator(
+                        fallback.value,
+                        small_chunk,
+                        last=small_index == len(fallback_chunks.value) - 1,
+                    )
+                )
             result = Ok("".join(fallback_parts))
-        parts.append(result.value + chunk.separator)
+        parts.append(
+            _with_separator(result.value, chunk, last=index == len(chunks.value) - 1)
+        )
     translated = "".join(parts)
     if not translated.strip():
         return Err(TranslationError("response", "Dịch vụ dịch không trả về nội dung."))

@@ -56,6 +56,84 @@ class TranslationPerformanceTests(unittest.TestCase):
         self.assertGreater(len(chunks.value[0].encode("utf-8")), 30)
         self.assertTrue(chunks.value[0].startswith("Short intro.\n\nword"))
 
+    def test_unspaced_cjk_text_splits_after_sentence_marks(self):
+        for sentence in (
+            "今天天气很好。",
+            "今日はいい天気です。",
+            "真的吗？",
+            "太好了！",
+        ):
+            with self.subTest(sentence=sentence):
+                value = sentence * 300
+                chunks = translator._split_chunks(value, 450)
+                assert isinstance(chunks, Ok)
+                self.assertGreater(len(chunks.value), 1)
+                self.assertEqual("".join(c.text for c in chunks.value), value)
+                for chunk in chunks.value:
+                    self.assertLessEqual(len(chunk.text.encode("utf-8")), 450)
+                    self.assertTrue(chunk.text.endswith(sentence[-1]))
+                    self.assertEqual(chunk.separator, "")
+
+    def test_cjk_split_keeps_closing_quote_with_its_sentence(self):
+        self.assertEqual(
+            translator.split_text("他说：「你好。」然后走了。", 27),
+            Ok(["他说：「你好。」", "然后走了。"]),
+        )
+
+    def test_cjk_split_does_not_separate_repeated_marks(self):
+        self.assertEqual(
+            translator.split_text("什么？！！我不知道。", 18),
+            Ok(["什么？！！", "我不知道。"]),
+        )
+
+    def test_cjk_split_prefers_sentence_over_later_comma(self):
+        self.assertEqual(
+            translator.split_text("第一句话。第二，第三句话。", 27),
+            Ok(["第一句话。", "第二，第三句话。"]),
+        )
+
+    def test_cjk_split_falls_back_to_comma(self):
+        self.assertEqual(
+            translator.split_text("春天来了，花儿开了。", 18),
+            Ok(["春天来了，", "花儿开了。"]),
+        )
+
+    def test_cjk_text_without_punctuation_is_still_rejected(self):
+        self.assertIsInstance(translator.split_text("天" * 20, 30), Err)
+
+    def test_translated_cjk_chunks_are_separated_for_spaced_languages(self):
+        for translations, expected in (
+            (["Một.", "Hai."], "Một. Hai."),
+            (["“Một.”", "Hai."], "“Một.” Hai."),
+            (["「一。」", "二。"], "「一。」二。"),
+        ):
+            translator.clear_translation_cache()
+            with (
+                self.subTest(expected=expected),
+                patch.object(translator, "GOOGLE_CHUNK_BYTES", 6),
+                patch(
+                    "sonify.core.translator.translate_google",
+                    side_effect=[Ok(part) for part in translations],
+                ),
+            ):
+                self.assertEqual(
+                    translator.translate("一。二。", "vi", "zh-cn"), Ok(expected)
+                )
+
+    def test_mymemory_fallback_separates_cjk_chunks(self):
+        error = Err(translator.TranslationError("request", "down"))
+        with (
+            patch.object(translator, "MYMEMORY_CHUNK_BYTES", 6),
+            patch("sonify.core.translator.translate_google", return_value=error),
+            patch(
+                "sonify.core.translator.translate_mymemory",
+                side_effect=[Ok("Một."), Ok("Hai.")],
+            ),
+        ):
+            self.assertEqual(
+                translator.translate("一。二。", "vi", "zh-cn"), Ok("Một. Hai.")
+            )
+
     def test_larger_requests_reduce_call_count(self):
         value = "This is a sentence with context. " * 100
         before = translator.split_text(value, 450)
