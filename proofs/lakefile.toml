@@ -1,0 +1,9 @@
+name = "sonify-proofs"
+defaultTargets = ["Sonify", "conform"]
+
+[[lean_lib]]
+name = "Sonify"
+
+[[lean_exe]]
+name = "conform"
+root = "Conform"
