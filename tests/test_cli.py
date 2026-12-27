@@ -27,7 +27,7 @@ class EngineCliTests(unittest.TestCase):
         self.assertEqual(output.getvalue(), f"sonify {version('sonify')}\n")
 
     def test_speak_text_passes_engine_name_to_audio(self):
-        for engine in ("fast-tts", "gtts", "piper", "auto"):
+        for engine in tts.ENGINES:
             with (
                 self.subTest(engine=engine),
                 patch.object(

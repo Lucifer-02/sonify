@@ -275,6 +275,15 @@ wheels = [
 ]
 
 [[package]]
+name = "offline-tts"
+version = "0.2.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/fb/fa/4fddd6c0ca09b021528ab434bedf04c2097ada60a9ce07fc07aeb13bc8ae/offline_tts-0.2.1.tar.gz", hash = "sha256:61b14e65b9aa25f826c94a76b997917a89a3edb98d62dc93e21257211302fb0c", size = 15581, upload-time = "2026-12-27T10:54:36.401Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/42/c0/3d9aa7c7eb1da68a19175d90299e1e53a19ddf5473d728e196d8753fa43f/offline_tts-0.2.1-py3-none-any.whl", hash = "sha256:738d6b4a4a09eebb45faa8a50509924a5c152b4279f68a5599fbd87656cc2c6d", size = 17541, upload-time = "2026-12-27T10:54:35.081Z" },
+]
+
+[[package]]
 name = "onnxruntime"
 version = "1.30.0"
 source = { registry = "https://pypi.org/simple" }
@@ -409,6 +418,7 @@ dependencies = [
     { name = "deep-translator" },
     { name = "gtts" },
     { name = "langdetect" },
+    { name = "offline-tts" },
     { name = "piper-tts" },
     { name = "requests" },
 ]
@@ -425,6 +435,7 @@ requires-dist = [
     { name = "deep-translator", specifier = ">=1.11.4" },
     { name = "gtts", specifier = ">=2.5.4" },
     { name = "langdetect", specifier = ">=1.0.9" },
+    { name = "offline-tts", specifier = ">=0.2.1" },
     { name = "piper-tts", specifier = ">=1.8.0" },
     { name = "requests", specifier = ">=2.32" },
 ]

@@ -90,9 +90,17 @@ def doctor() -> str:
         f"WAYLAND_DISPLAY: {os.environ.get('WAYLAND_DISPLAY', '(unset)')}",
         f"fast-tts: {fast_tts}",
     ]
-    for name in ("mpv", "ffplay", "wl-paste", "xclip", "xsel"):
+    for name in ("node", "mpv", "ffplay", "wl-paste", "xclip", "xsel"):
         lines.append(f"{name}: {shutil.which(name) or 'MISSING'}")
-    for module in ("requests", "gtts", "piper", "bs4", "langdetect", "deep_translator"):
+    for module in (
+        "requests",
+        "gtts",
+        "offline_tts",
+        "piper",
+        "bs4",
+        "langdetect",
+        "deep_translator",
+    ):
         status = "OK" if importlib.util.find_spec(module) else "MISSING"
         lines.append(f"Python module {module}: {status}")
     directory = voice_dir()

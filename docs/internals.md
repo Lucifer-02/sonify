@@ -35,8 +35,13 @@ có hiệu lực ngay mà không cần khởi động lại daemon.
   request, nên cần bản đã hỗ trợ ghép đoạn mặc định. Văn bản chỉ có một request
   không nhanh hơn khi tăng số job. Âm thanh được tạo ở tốc độ 1.0; `--speed`
   (0.5–2.0, mặc định 2.0) chỉ áp dụng khi phát.
-- Piper dùng chung một mô hình, nên các tác vụ chờ nhau tối đa 10 giây rồi báo
-  lỗi. `auto` chỉ chờ khi đã chuyển sang Piper.
+- `offline-tts` và Piper giữ mô hình trong bộ nhớ daemon để lần sau đọc nhanh, nên
+  các tác vụ dùng cùng engine chờ nhau tối đa 10 giây rồi báo lỗi. `auto` chỉ chờ
+  khi đã chuyển sang engine offline.
+- `offline-tts` chạy một tiến trình Node.js, dùng vài trăm MB RAM cho đến khi daemon
+  dừng. Hủy lúc đang tổng hợp sẽ dừng tiến trình này; lần sau mất vài giây nạp lại.
+  Các biến `OFFLINE_TTS_*` của nó được đọc từ môi trường của daemon, không gửi theo
+  yêu cầu. Mã `en` dùng giọng `en-us`.
 - Trình phát ưu tiên `mpv`, sau đó `ffplay`.
 
 ## Dịch

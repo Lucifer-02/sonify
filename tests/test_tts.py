@@ -1,3 +1,5 @@
+import contextlib
+import io
 import os
 import subprocess
 import sys
@@ -10,6 +12,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 import requests
+from offline_tts import TTSError
 
 from sonify.core import tts
 from sonify.core.errors import SonifyError, user_message
@@ -82,12 +85,12 @@ class EngineTests(unittest.TestCase):
                     )
                 self.assertEqual(list(Path(temp_dir).iterdir()), [])
 
-    def test_auto_falls_back_to_piper(self):
+    def test_auto_falls_back_to_the_offline_engine(self):
         gtts = Mock(side_effect=RuntimeError("network error"))
-        piper = Mock(side_effect=write_audio)
+        offline = Mock(side_effect=write_audio)
         with (
             tempfile.TemporaryDirectory() as temp_dir,
-            engines({"gtts": gtts, "piper": piper}),
+            engines({"gtts": gtts, tts.OFFLINE_ENGINE: offline}),
         ):
             output = tts.synthesize(
                 "Xin chào", "vi", Path(temp_dir), tts.TtsOptions("auto")
@@ -95,7 +98,7 @@ class EngineTests(unittest.TestCase):
             self.assertEqual(list(Path(temp_dir).iterdir()), [output])
         self.assertEqual(output.suffix, ".wav")
         gtts.assert_called_once()
-        piper.assert_called_once()
+        offline.assert_called_once()
 
     def test_cancelled_auto_does_not_start_fallback(self):
         cancelled = threading.Event()
@@ -104,10 +107,10 @@ class EngineTests(unittest.TestCase):
             cancelled.set()
             raise RuntimeError("failed")
 
-        piper = Mock()
+        offline = Mock()
         with (
             tempfile.TemporaryDirectory() as temp_dir,
-            engines({"gtts": fail, "piper": piper}),
+            engines({"gtts": fail, tts.OFFLINE_ENGINE: offline}),
             self.assertRaisesRegex(SonifyError, "Đã hủy"),
         ):
             tts.synthesize(
@@ -117,14 +120,16 @@ class EngineTests(unittest.TestCase):
                 tts.TtsOptions("auto"),
                 cancelled=cancelled,
             )
-        piper.assert_not_called()
+        offline.assert_not_called()
 
     def test_auto_reports_both_failures(self):
         failure = Mock(side_effect=RuntimeError)
         with (
             tempfile.TemporaryDirectory() as temp_dir,
-            engines({"gtts": failure, "piper": failure}),
-            self.assertRaisesRegex(SonifyError, "gtts thất bại.*; piper thất bại"),
+            engines({"gtts": failure, tts.OFFLINE_ENGINE: failure}),
+            self.assertRaisesRegex(
+                SonifyError, "gtts thất bại.*; offline-tts thất bại"
+            ),
         ):
             tts.synthesize("Xin chào", "vi", Path(temp_dir), tts.TtsOptions("auto"))
 
@@ -132,7 +137,8 @@ class EngineTests(unittest.TestCase):
         for engine in ("fast-tts", "gtts", "auto"):
             with self.subTest(engine=engine), self.assertRaises(SonifyError):
                 tts.TtsOptions(engine, "custom")
-        self.assertEqual(tts.TtsOptions("piper", "custom").voice, "custom")
+        for engine in ("offline-tts", "piper"):
+            self.assertEqual(tts.TtsOptions(engine, "custom").voice, "custom")
 
     def test_request_settings_override_the_daemon_environment(self):
         client = {
@@ -331,7 +337,7 @@ class VoiceDownloadTests(unittest.TestCase):
             ),
             self.assertRaisesRegex(SonifyError, "mã thoát 2"),
         ):
-            voices.download_voice("vi_VN-missing-medium")
+            voices.download_voice("piper", "vi", "vi_VN-missing-medium")
 
 
 class GttsTests(unittest.TestCase):
@@ -350,6 +356,99 @@ class GttsTests(unittest.TestCase):
                 tts.synthesize(
                     "Hello", language, Path(temp_dir), tts.TtsOptions("gtts")
                 )
+
+
+class FakeOfflineEngine:
+    """Stand in for ``offline_tts.TTS``; ``close`` unblocks a stuck request."""
+
+    def __init__(self, chunks=(), error=None, stuck=False):
+        self.chunks, self.error, self.stuck = chunks, error, stuck
+        self.requests = []
+        self.streaming, self.closed = threading.Event(), threading.Event()
+
+    def stream(self, text, **options):
+        self.requests.append((text, options))
+        self.streaming.set()
+        if self.stuck:
+            self.closed.wait(5)
+            raise TTSError("the engine stopped before finishing")
+        yield from self.chunks
+        if self.error:
+            raise TTSError(self.error)
+
+    def close(self):
+        self.closed.set()
+
+
+class OfflineTtsTests(unittest.TestCase):
+    def speak(self, engine, language="vi", voice=None, cancelled=None):
+        """Return the frame count of the audio and check nothing else is left."""
+        with (
+            tempfile.TemporaryDirectory() as temp_dir,
+            patch("sonify.core.tts.load_offline_tts", return_value=engine),
+        ):
+            try:
+                output = tts.synthesize(
+                    "Xin chào",
+                    language,
+                    Path(temp_dir),
+                    tts.TtsOptions("offline-tts", voice),
+                    cancelled=cancelled,
+                )
+            except SonifyError:
+                self.assertEqual(list(Path(temp_dir).iterdir()), [])
+                self.assertFalse(tts._offline_tts_lock.locked())
+                raise
+            with wave.open(str(output)) as result:
+                self.assertEqual(result.getframerate(), 24000)
+                return result.getnframes()
+
+    def test_writes_every_chunk_and_keeps_the_engine_loaded(self):
+        engine = FakeOfflineEngine([b"\0\0" * 10] * 3)
+        frames = self.speak(engine, voice="vid", cancelled=threading.Event())
+        self.assertEqual(frames, 30)
+        self.assertEqual(
+            engine.requests, [("Xin chào", {"lang": "vi", "speaker": "vid"})]
+        )
+        self.assertFalse(engine.closed.is_set())
+
+    def test_english_uses_the_american_voice(self):
+        engine = FakeOfflineEngine([b"\0\0"])
+        self.speak(engine, language="en")
+        self.assertEqual(engine.requests[0][1]["lang"], "en-us")
+
+    def test_failures_are_user_facing(self):
+        for engine, message in (
+            (FakeOfflineEngine(error="No voice"), "offline-tts thất bại: No voice"),
+            (FakeOfflineEngine(), "offline-tts không tạo được âm thanh"),
+        ):
+            with (
+                self.subTest(message=message),
+                self.assertRaisesRegex(SonifyError, message),
+            ):
+                self.speak(engine)
+
+    def test_cancellation_stops_a_stuck_engine(self):
+        engine = FakeOfflineEngine(stuck=True)
+        cancelled = threading.Event()
+
+        def cancel():
+            engine.streaming.wait(2)
+            cancelled.set()
+
+        threading.Thread(target=cancel).start()
+        with self.assertRaisesRegex(SonifyError, "Đã hủy"):
+            self.speak(engine, cancelled=cancelled)
+        self.assertTrue(engine.closed.is_set())
+
+    def test_download_uses_the_default_offline_engine(self):
+        with (
+            patch("offline_tts.TTS") as factory,
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            voices.download_voice("fast-tts", "en")
+        engine = factory.return_value.__enter__.return_value
+        engine.load.assert_called_once_with(lang="en-us", speaker=None)
 
 
 class PiperTests(unittest.TestCase):
@@ -417,8 +516,8 @@ class PiperTests(unittest.TestCase):
     def test_waiting_for_the_model_has_a_deadline(self):
         with (
             tts._piper_lock,
-            patch("sonify.core.tts.PIPER_WAIT", 0.05),
-            self.assertRaisesRegex(SonifyError, "Piper vẫn đang xử lý"),
+            patch("sonify.core.tts.MODEL_WAIT", 0.05),
+            self.assertRaisesRegex(SonifyError, "piper vẫn đang xử lý"),
         ):
             tts.synthesize("Xin chào", "vi", self.directory, self.options)
         self.load.assert_not_called()
@@ -434,11 +533,11 @@ class PiperTests(unittest.TestCase):
         self.load.assert_not_called()
 
     def test_auto_does_not_wait_for_the_model_when_gtts_works(self):
-        # A cancelled job may still hold Piper; online speech must not wait.
+        # A cancelled job may still hold the engine; online speech must not wait.
         with (
-            tts._piper_lock,
+            tts._offline_tts_lock,
             engines({"gtts": write_audio}),
-            patch("sonify.core.tts.PIPER_WAIT", 0),
+            patch("sonify.core.tts.MODEL_WAIT", 0),
         ):
             output = tts.synthesize(
                 "Xin chào", "vi", self.directory, tts.TtsOptions("auto")

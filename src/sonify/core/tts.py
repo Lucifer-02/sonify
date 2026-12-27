@@ -25,20 +25,25 @@ from .errors import SonifyError, user_message
 from .instrumentation import LOGGER, log_failure, stage
 from .processes import stop_process
 
-Engine = Literal["fast-tts", "gtts", "piper", "auto"]
+Engine = Literal["fast-tts", "gtts", "offline-tts", "piper", "auto"]
 ENGINES: tuple[Engine, ...] = get_args(Engine)
 DEFAULT_ENGINE: Engine = "fast-tts"
+# Used by "auto" when online speech fails, and for voice downloads.
+OFFLINE_ENGINE: Engine = "offline-tts"
 DEFAULT_SPEED = 2.0
 DEFAULT_TIMEOUT = 180.0
 DEFAULT_FAST_TTS_JOBS = 8
-# Longest wait for another job to finish with the shared Piper model.
-PIPER_WAIT = 10.0
+# Longest wait for another job to finish with an engine kept in memory.
+MODEL_WAIT = 10.0
 
 PIPER_VOICES = {
     "vi": "vi_VN-vais1000-medium",
     "en": "en_US-lessac-medium",
 }
+# offline-tts needs a region where it has several; others match by prefix.
+OFFLINE_TTS_LANGUAGES = {"en": "en-us"}
 _piper_lock = threading.Lock()
+_offline_tts_lock = threading.Lock()
 
 
 def engine_from(value: str | None) -> Engine:
@@ -162,7 +167,8 @@ def model_path(voice: str, voice_directory: Path | None = None) -> Path:
     config = Path(f"{path}.json")
     if not path.is_file() or not config.is_file():
         raise SonifyError(
-            f"Chưa có giọng Piper {voice}. Chạy: sonify --download-voice {voice}"
+            f"Chưa có giọng Piper {voice}. "
+            f"Chạy: sonify --tts-engine piper --download-voice {voice}"
         )
     return path
 
@@ -175,18 +181,89 @@ def load_voice(path: Path):
 
 
 @contextlib.contextmanager
-def _piper_model(path: Path, cancelled: threading.Event | None) -> Iterator:
-    """Lend the shared model to one job at a time, waiting a bounded time."""
-    deadline = time.monotonic() + PIPER_WAIT
-    while not _piper_lock.acquire(timeout=0.1):
+def _exclusive(
+    engine: Engine, lock: threading.Lock, cancelled: threading.Event | None
+) -> Iterator[None]:
+    """Lend a shared model to one job at a time, waiting a bounded time."""
+    deadline = time.monotonic() + MODEL_WAIT
+    while not lock.acquire(timeout=0.1):
         _raise_if_cancelled(cancelled)
         if time.monotonic() >= deadline:
-            raise SonifyError("Piper vẫn đang xử lý tác vụ cũ; hãy thử lại sau.")
+            raise SonifyError(f"{engine} vẫn đang xử lý tác vụ cũ; hãy thử lại sau.")
     try:
         _raise_if_cancelled(cancelled)
-        yield load_voice(path)
+        yield
     finally:
-        _piper_lock.release()
+        lock.release()
+
+
+@contextlib.contextmanager
+def _stop_on_cancel(
+    stop: Callable[[], None], cancelled: threading.Event | None
+) -> Iterator[None]:
+    """Call ``stop`` from another thread on cancellation, to unblock this one."""
+    if cancelled is None:
+        yield
+        return
+    finished = threading.Event()
+
+    def watch() -> None:
+        while not finished.wait(0.1):
+            if cancelled.is_set():
+                stop()
+
+    watcher = threading.Thread(target=watch, daemon=True)
+    watcher.start()
+    try:
+        yield
+    finally:
+        # Never let a late stop reach the next job.
+        finished.set()
+        watcher.join()
+
+
+@lru_cache(maxsize=1)
+def load_offline_tts():
+    """Return the shared engine; its process starts on the first request."""
+    from offline_tts import TTS
+
+    return TTS()
+
+
+def offline_tts_language(language: str) -> str:
+    return OFFLINE_TTS_LANGUAGES.get(language.lower(), language)
+
+
+def synthesize_offline_tts(
+    text: str,
+    language: str,
+    audio: Path,
+    options: TtsOptions,
+    cancelled: threading.Event | None = None,
+) -> None:
+    """Create WAV audio offline; cancelling stops the engine process at once."""
+    from offline_tts import SAMPLE_RATE, TTSError
+
+    speech = load_offline_tts()
+    with (
+        _exclusive("offline-tts", _offline_tts_lock, cancelled),
+        _stop_on_cancel(speech.close, cancelled),
+        wave.open(str(audio), "wb") as output,
+    ):
+        output.setframerate(SAMPLE_RATE)
+        output.setsampwidth(2)
+        output.setnchannels(1)
+        try:
+            for pcm in speech.stream(
+                text, lang=offline_tts_language(language), speaker=options.voice
+            ):
+                _raise_if_cancelled(cancelled)
+                output.writeframes(pcm)
+        except TTSError as exc:
+            _raise_if_cancelled(cancelled)
+            raise SonifyError(f"offline-tts thất bại: {exc}") from exc
+        if output.getnframes() == 0:
+            raise SonifyError("offline-tts không tạo được âm thanh.")
 
 
 def synthesize_piper(
@@ -201,8 +278,8 @@ def synthesize_piper(
     if not voice:
         raise SonifyError(f"Chưa cấu hình giọng Piper cho ngôn ngữ {language}.")
     path = model_path(voice, options.voice_directory)
-    with _piper_model(path, cancelled) as model:
-        sentences = iter(model.synthesize(text))
+    with _exclusive("piper", _piper_lock, cancelled):
+        sentences = iter(load_voice(path).synthesize(text))
         first = next(sentences, None)
         if first is None:
             return  # The shared check reports the empty output.
@@ -341,6 +418,7 @@ class Backend:
 BACKENDS: dict[Engine, Backend] = {
     "fast-tts": Backend(synthesize_fast_tts, ".mp3"),
     "gtts": Backend(synthesize_gtts, ".mp3"),
+    "offline-tts": Backend(synthesize_offline_tts, ".wav", selects_voice=True),
     "piper": Backend(synthesize_piper, ".wav", selects_voice=True),
 }
 
@@ -392,7 +470,7 @@ def synthesize(
 ) -> Path:
     """Create an audio file, raising ``SonifyError`` on failure or cancellation.
 
-    ``auto`` tries gTTS, then Piper.
+    ``auto`` tries gTTS, then the default offline engine.
     """
     LOGGER.info("tts engine=%s characters=%d", options.engine, len(text))
     with stage("synthesis"):
@@ -408,9 +486,11 @@ def synthesize(
         except SonifyError as exc:
             _raise_if_cancelled(cancelled)
             online_error = exc
-            LOGGER.warning("engine=gtts fallback=piper")
+            LOGGER.warning("engine=gtts fallback=%s", OFFLINE_ENGINE)
         try:
-            return _run_engine("piper", text, language, output_dir, options, cancelled)
+            return _run_engine(
+                OFFLINE_ENGINE, text, language, output_dir, options, cancelled
+            )
         except SonifyError as exc:
             _raise_if_cancelled(cancelled)
             raise SonifyError(f"{online_error}; {exc}") from exc

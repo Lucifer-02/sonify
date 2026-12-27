@@ -2,7 +2,7 @@
 
 Bôi đen văn bản trên desktop Linux (X11 hoặc Wayland), nhấn **F3** để nghe bản
 dịch tiếng Việt. Không cần API key. Dịch luôn cần Internet; bước đọc có thể chạy
-offline với Piper.
+offline.
 
 ## Cài đặt
 
@@ -10,6 +10,7 @@ Yêu cầu:
 
 - Python 3.13+ và [`uv`](https://docs.astral.sh/uv/)
 - [`fast-tts`](../fast_tts/) (engine đọc mặc định)
+- Node.js 18.3+ nếu đọc offline bằng `offline-tts`
 - `mpv` hoặc `ffplay`
 - `wl-paste` (gói `wl-clipboard`) trên Wayland, `xclip` hoặc `xsel` trên X11
 
@@ -47,8 +48,16 @@ Chọn bằng `--tts-engine`:
 | --- | --- | --- |
 | `fast-tts` | có | Mặc định |
 | `gtts` | có | |
-| `piper` | không | Tải giọng trước bằng `--download-voice`; chọn giọng bằng `--voice` |
-| `auto` | tùy | Thử `gtts`, lỗi thì dùng `piper` |
+| `offline-tts` | không | [Engine offline](https://github.com/Lucifer-02/offline-tts) mặc định |
+| `piper` | không | |
+| `auto` | tùy | Thử `gtts`, lỗi thì dùng `offline-tts` |
+
+Engine offline cần tải giọng trước khi mất mạng và cho chọn giọng bằng `--voice`:
+
+```bash
+uv run sonify --download-voice                       # offline-tts, tiếng Việt
+uv run sonify --tts-engine piper --download-voice    # Piper
+```
 
 Cấu hình riêng của engine đặt bằng biến môi trường. `--install-hotkey` lưu các
 biến đang đặt vào phím tắt.

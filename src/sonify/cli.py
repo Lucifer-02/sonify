@@ -13,7 +13,6 @@ from .core.result import Err
 from .diagnostics import configure_logging, doctor, log_path
 from .platform import audio, ipc, selection, usage, voices
 from .platform.hotkey import install_hotkey
-from .platform.paths import voice_dir
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -62,15 +61,19 @@ def build_parser() -> argparse.ArgumentParser:
         default=tts.DEFAULT_ENGINE,
         help=(
             "Engine TTS: fast-tts (online, mặc định), gtts (online), "
-            "piper (offline), auto (gtts rồi piper khi lỗi)"
+            "offline-tts (offline), piper (offline), "
+            f"auto (gtts rồi {tts.OFFLINE_ENGINE} khi lỗi)"
         ),
     )
     actions.add_argument(
         "--download-voice",
         nargs="?",
-        const=tts.PIPER_VOICES["vi"],
+        const="",
         metavar="NAME",
-        help="Tải giọng Piper để dùng offline (mặc định: tiếng Việt)",
+        help=(
+            "Tải giọng cho ngôn ngữ --to để dùng offline "
+            f"(engine mặc định: {tts.OFFLINE_ENGINE})"
+        ),
     )
     parser.add_argument("--text", help="Dùng văn bản này thay cho đoạn đang bôi đen")
     parser.add_argument(
@@ -171,8 +174,7 @@ def _run(args: argparse.Namespace) -> None:
         )
         return
     if args.download_voice is not None:
-        voices.download_voice(args.download_voice)
-        print(f"Đã tải giọng {args.download_voice} vào {voice_dir()}")
+        voices.download_voice(args.tts_engine, args.to, args.download_voice)
         return
     if args.stop_daemon or args.status or args.toggle:
         request = _daemon_request(

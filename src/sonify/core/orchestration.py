@@ -31,7 +31,7 @@ class Synthesize(Protocol):
 
 
 # Unfinished workers kept before new jobs are refused, so repeated hotkey
-# presses cannot accumulate threads blocked on network or Piper.
+# presses cannot accumulate threads blocked on network or speech.
 MAX_WORKERS = 4
 
 
