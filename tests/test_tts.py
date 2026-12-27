@@ -434,10 +434,15 @@ class OfflineTtsTests(unittest.TestCase):
         )
         self.assertFalse(engine.closed.is_set())
 
-    def test_english_uses_the_american_voice(self):
-        engine = FakeOfflineEngine([b"\0\0"])
-        self.speak(engine, language="en")
-        self.assertEqual(engine.requests[0][1]["lang"], "en-us")
+    def test_default_voice_depends_on_the_language(self):
+        for language, expected in (
+            ("vi", {"lang": "vi", "speaker": "vic"}),
+            ("en", {"lang": "en-us", "speaker": None}),
+        ):
+            with self.subTest(language=language):
+                engine = FakeOfflineEngine([b"\0\0"])
+                self.speak(engine, language=language)
+                self.assertEqual(engine.requests[0][1], expected)
 
     def test_failures_are_user_facing(self):
         for engine, message in (

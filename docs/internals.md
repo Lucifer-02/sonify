@@ -43,7 +43,7 @@ có hiệu lực ngay mà không cần khởi động lại daemon.
 - `offline-tts` chạy một tiến trình Node.js, dùng vài trăm MB RAM cho đến khi daemon
   dừng. Hủy lúc đang tổng hợp sẽ dừng tiến trình này; lần sau mất vài giây nạp lại.
   Các biến `OFFLINE_TTS_*` của nó được đọc từ môi trường của daemon, không gửi theo
-  yêu cầu. Mã `en` dùng giọng `en-us`.
+  yêu cầu. Tiếng Việt mặc định dùng giọng `vic`; mã `en` dùng giọng `en-us`.
 - Trình phát ưu tiên `mpv`, sau đó `ffplay`.
 
 ## Dịch

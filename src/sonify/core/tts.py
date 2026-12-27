@@ -46,6 +46,8 @@ PIPER_VOICES = {
 }
 # offline-tts needs a region where it has several; others match by prefix.
 OFFLINE_TTS_LANGUAGES = {"en": "en-us"}
+# Default speakers; other languages use the first one offline-tts lists.
+OFFLINE_TTS_VOICES = {"vi": "vic"}
 _piper_lock = threading.Lock()
 _offline_tts_lock = threading.Lock()
 
@@ -249,6 +251,7 @@ def synthesize_offline_tts(
     from offline_tts import SAMPLE_RATE, TTSError
 
     speech = load_offline_tts()
+    voice = options.voice or OFFLINE_TTS_VOICES.get(language.lower())
     with (
         _exclusive("offline-tts", _offline_tts_lock, cancelled),
         _stop_on_cancel(speech.close, cancelled),
@@ -259,7 +262,7 @@ def synthesize_offline_tts(
         output.setnchannels(1)
         try:
             for pcm in speech.stream(
-                text, lang=offline_tts_language(language), speaker=options.voice
+                text, lang=offline_tts_language(language), speaker=voice
             ):
                 _raise_if_cancelled(cancelled)
                 output.writeframes(pcm)
