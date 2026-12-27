@@ -6,7 +6,7 @@ readme = "README.md"
 authors = [
     { name = "Lucifer-02", email = "lucifer.02.nice@gmail.com" }
 ]
-requires-python = ">=3.14"
+requires-python = ">=3.13"
 dependencies = [
     "beautifulsoup4>=4.13",
     "deep-translator>=1.11.4",
@@ -24,7 +24,7 @@ requires = ["uv_build>=0.12.20,<0.13.0"]
 build-backend = "uv_build"
 
 [tool.ruff]
-target-version = "py314"
+target-version = "py313"
 line-length = 88
 
 [tool.ruff.lint]

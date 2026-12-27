@@ -8,7 +8,7 @@ offline với Piper.
 
 Yêu cầu:
 
-- Python 3.14+ và [`uv`](https://docs.astral.sh/uv/)
+- Python 3.13+ và [`uv`](https://docs.astral.sh/uv/)
 - [`fast-tts`](../fast_tts/) (engine đọc mặc định)
 - `mpv` hoặc `ffplay`
 - `wl-paste` (gói `wl-clipboard`) trên Wayland, `xclip` hoặc `xsel` trên X11

@@ -141,7 +141,7 @@ def send(request: dict[str, str | None]) -> str:
                 while path.exists() and time.monotonic() < deadline:
                     time.sleep(0.05)
             return response
-        except FileNotFoundError, ConnectionRefusedError:
+        except (FileNotFoundError, ConnectionRefusedError):
             if request["action"] == "stop":
                 return "daemon already stopped"
             if request["action"] == "status":
@@ -172,7 +172,7 @@ def send(request: dict[str, str | None]) -> str:
                 )
             try:
                 return connect()
-            except FileNotFoundError, ConnectionRefusedError:
+            except (FileNotFoundError, ConnectionRefusedError):
                 time.sleep(0.05)
         stop_process(process)
         raise SonifyError("Daemon khởi động quá lâu; kiểm tra --doctor và log.")

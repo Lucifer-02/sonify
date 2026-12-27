@@ -19,7 +19,7 @@ from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal, get_args
+from typing import Literal, Self, get_args
 
 from .errors import SonifyError, user_message
 from .instrumentation import LOGGER, log_failure, stage
@@ -129,7 +129,7 @@ class TtsOptions:
             raise SonifyError(f"Engine {engine} không hỗ trợ chọn giọng.")
 
     @classmethod
-    def from_request(cls, request: Mapping[str, str | None]) -> TtsOptions:
+    def from_request(cls, request: Mapping[str, str | None]) -> Self:
         """Read the options carried by a daemon request."""
         engine = engine_from(request.get("tts_engine"))
         voice = request.get("voice")

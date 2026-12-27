@@ -6,7 +6,7 @@ This Python package uses a `src` layout. Package code lives in `src/sonify/`; `_
 
 ## Build, Test, and Development Commands
 
-- `uv sync` creates or updates the local environment for Python 3.14 or newer.
+- `uv sync` creates or updates the local environment for Python 3.13 or newer.
 - `uv run sonify` runs the installed command locally.
 - `uv build` creates source and wheel distributions in `dist/`.
 - `uv run python -m compileall -q src` checks the current source for syntax errors.

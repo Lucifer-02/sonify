@@ -171,7 +171,7 @@ class Harness:
             with patch.object(threading.Thread, "start", side_effect=RuntimeError):
                 try:
                     self.toggle()
-                except RuntimeError, SonifyError:
+                except (RuntimeError, SonifyError):
                     pass
         elif name == "stop":
             self.machine.stop()
