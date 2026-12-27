@@ -4,6 +4,8 @@ import contextlib
 import logging
 import shutil
 import subprocess
+import threading
+from dataclasses import replace
 from pathlib import Path
 
 from ..core import tts
@@ -42,25 +44,27 @@ def start_playback(audio: Path, speed: float = tts.DEFAULT_SPEED) -> subprocess.
             )
 
 
-def speak(
-    value: str,
-    target: str,
+def synthesize(
+    text: str,
+    language: str,
     output_dir: Path,
-    engine: tts.Engine = tts.DEFAULT_ENGINE,
-    voice: str | None = None,
+    options: tts.TtsOptions,
+    *,
+    cancelled: threading.Event | None = None,
+) -> Path:
+    """Create speech, finding installed voices in the user data directory."""
+    if options.voice_directory is None:
+        options = replace(options, voice_directory=voice_dir(options.settings))
+    return tts.synthesize(text, language, output_dir, options, cancelled=cancelled)
+
+
+def speak(
+    text: str,
+    language: str,
+    output_dir: Path,
+    options: tts.TtsOptions,
     speed: float = tts.DEFAULT_SPEED,
-    fast_tts_bin: str | None = None,
-    fast_tts_jobs: int = tts.DEFAULT_FAST_TTS_JOBS,
 ) -> None:
-    output = tts.synthesize(
-        value,
-        target,
-        output_dir,
-        engine,
-        voice,
-        voice_dir(),
-        fast_tts_bin=fast_tts_bin,
-        fast_tts_jobs=fast_tts_jobs,
-    )
+    output = synthesize(text, language, output_dir, options)
     player = start_playback(output, speed)
     wait_playback(player, output)

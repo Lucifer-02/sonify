@@ -31,10 +31,9 @@ _ALLOWED_FIELDS = {
     "text",
     "voice",
     "tts_engine",
+    "tts_settings",
     "speed",
     "selection_backend",
-    "fast_tts_bin",
-    "fast_tts_jobs",
     "debug",
     "record_selections",
 }
@@ -79,13 +78,7 @@ def validate_request(value: object) -> dict[str, str | None]:
         raise SonifyError("Tốc độ phát không hợp lệ.") from exc
     if not 0.5 <= speed <= 2.0:
         raise SonifyError("Tốc độ phát phải từ 0.5 đến 2.0.")
-    jobs = request.get("fast_tts_jobs")
-    request["fast_tts_jobs"] = str(
-        tts.fast_tts_jobs(tts.DEFAULT_FAST_TTS_JOBS if jobs is None else jobs)
-    )
-    engine = tts.engine_from(request.get("tts_engine"))
-    if request.get("voice") and engine != "piper":
-        raise SonifyError("--voice chỉ dùng với engine piper.")
+    tts.TtsOptions.from_request(request)  # Raises when the options are invalid.
     if (request.get("selection_backend") or "auto") not in BACKENDS:
         raise SonifyError("Nguồn lấy văn bản không hợp lệ.")
     if request.get("text") is not None and not (request["text"] or "").strip():

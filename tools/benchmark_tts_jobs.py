@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import subprocess
 import tempfile
 import time
@@ -40,6 +41,7 @@ def main() -> None:
     if args.rounds < 1:
         parser.error("rounds must be positive")
     jobs = list(dict.fromkeys(tts.fast_tts_jobs(job) for job in args.jobs))
+    os.environ["SONIFY_FAST_TTS_BIN"] = args.fast_tts_bin
     configure_logging(args.debug)
     sentence = "Ứng dụng dịch đoạn văn bản sang tiếng Việt trước khi đọc."
     samples = {
@@ -75,12 +77,10 @@ def main() -> None:
                                 raise RuntimeError("Empty legacy audio")
                             size = len(output)
                         else:
+                            _, count = variant.rsplit("-", 1)
+                            os.environ["SONIFY_FAST_TTS_JOBS"] = count
                             path = tts.synthesize(
-                                text,
-                                "vi",
-                                Path(temp_dir),
-                                fast_tts_bin=args.fast_tts_bin,
-                                fast_tts_jobs=int(variant.rsplit("-", 1)[1]),
+                                text, "vi", Path(temp_dir), tts.TtsOptions("fast-tts")
                             )
                             size = path.stat().st_size
                     except Exception as exc:

@@ -9,6 +9,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 import subprocess
 import tempfile
 import time
@@ -60,6 +61,8 @@ def main() -> None:
     legacy = load_legacy_translation(args.legacy_root)
     binary = args.legacy_root / "myLib" / "new_lang_tool"
     fast_binary = str(Path(args.fast_tts_bin).resolve())
+    os.environ["SONIFY_FAST_TTS_BIN"] = fast_binary
+    os.environ["SONIFY_FAST_TTS_JOBS"] = str(jobs)
     sentence = (
         "Reading selected text should be quick and convenient. "
         "The application translates the text into Vietnamese before speaking it. "
@@ -206,9 +209,7 @@ def main() -> None:
                             speech_text,
                             "vi",
                             directory,
-                            "fast-tts",
-                            fast_tts_bin=fast_binary,
-                            fast_tts_jobs=jobs,
+                            tts.TtsOptions("fast-tts"),
                         )
                         return audio.read_bytes()
 

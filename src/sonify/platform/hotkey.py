@@ -31,15 +31,12 @@ def install_hotkey(
     binding: str,
     target: str,
     source: str,
-    engine: tts.Engine,
-    voice: str | None,
+    options: tts.TtsOptions,
     speed: float,
     selection_backend: str = "auto",
-    fast_tts_bin: str | None = None,
     *,
     debug: bool = False,
     record_selections: bool = False,
-    fast_tts_jobs: int = tts.DEFAULT_FAST_TTS_JOBS,
 ) -> None:
     if "GNOME" not in os.environ.get("XDG_CURRENT_DESKTOP", "").upper():
         raise SonifyError(
@@ -50,20 +47,20 @@ def install_hotkey(
         shortcut.append("--debug")
     if record_selections:
         shortcut.append("--record-selections")
-    if engine != tts.DEFAULT_ENGINE:
-        shortcut.extend(["--tts-engine", engine])
+    if options.engine != tts.DEFAULT_ENGINE:
+        shortcut.extend(["--tts-engine", options.engine])
     if speed != tts.DEFAULT_SPEED:
         shortcut.extend(["--speed", str(speed)])
     if source != "auto":
         shortcut.extend(["--from", source])
-    if voice:
-        shortcut.extend(["--voice", voice])
+    if options.voice:
+        shortcut.extend(["--voice", options.voice])
     if selection_backend != "auto":
         shortcut.extend(["--selection-backend", selection_backend])
-    if fast_tts_bin:
-        shortcut.extend(["--fast-tts-bin", fast_tts_bin])
-    if fast_tts_jobs != tts.DEFAULT_FAST_TTS_JOBS:
-        shortcut.extend(["--fast-tts-jobs", str(fast_tts_jobs)])
+    # GNOME does not load the shell profile, so keep the engines' settings.
+    if options.settings:
+        assignments = [f"{name}={value}" for name, value in options.settings.items()]
+        shortcut = ["env", *assignments, *shortcut]
     command = shlex.join(shortcut)
     raw_paths = gsettings("get", SHORTCUT_LIST_SCHEMA, "custom-keybindings")
     # GVariant annotates empty string arrays as @as [].

@@ -6,16 +6,13 @@ import os
 import signal
 import socket
 import threading
-from functools import partial
 
-from ..core import tts
 from ..core.errors import SonifyError, user_message
 from ..core.instrumentation import LOGGER, log_failure
 from ..core.orchestration import Orchestrator
 from ..diagnostics import configure_logging
 from . import audio, selection, usage
 from .ipc import MAX_REQUEST_BYTES, read_all, socket_path, validate_request
-from .paths import voice_dir
 
 
 def status_response(controller: Orchestrator) -> str:
@@ -79,7 +76,7 @@ def serve() -> None:
     path = socket_path()
     controller = Orchestrator(
         selection.selected_text,
-        partial(tts.synthesize, voice_directory=voice_dir()),
+        audio.synthesize,
         audio.start_playback,
     )
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)

@@ -78,6 +78,12 @@ class RequestTests(unittest.TestCase):
             {"action": "toggle", "text": "  "},
             {"action": "toggle", "voice": "custom"},
             {"action": "toggle", "tts_provider": "online"},
+            {"action": "toggle", "fast_tts_jobs": "8"},
+            {"action": "toggle", "tts_settings": "not json"},
+            {"action": "toggle", "tts_settings": "[]"},
+            {"action": "toggle", "tts_settings": '{"PATH": "/tmp"}'},
+            {"action": "toggle", "tts_settings": '{"SONIFY_FAST_TTS_JOBS": 8}'},
+            {"action": "toggle", "tts_settings": '{"SONIFY_FAST_TTS_JOBS": "99"}'},
             {"action": "toggle", "record_selections": "yes"},
             {"action": "toggle", "record_selections": True},
         ):
@@ -207,8 +213,12 @@ class ProcessTests(unittest.TestCase):
                 self.assertRaises(SonifyError),
             ):
                 factory.return_value.stream.return_value = chunks()
-                tts.synthesize_gtts(
-                    "Hello", "vi", Path(temp_dir) / "audio.mp3", cancelled
+                tts.synthesize(
+                    "Hello",
+                    "vi",
+                    Path(temp_dir),
+                    tts.TtsOptions("gtts"),
+                    cancelled=cancelled,
                 )
         self.assertEqual(fetched, [1])
 
@@ -220,7 +230,9 @@ class ProcessTests(unittest.TestCase):
                 patch("sonify.core.tts.subprocess.Popen") as spawn,
                 self.assertRaises(SonifyError),
             ):
-                tts.synthesize_fast_tts("Hello", "vi", Path("unused.mp3"))
+                tts.synthesize_fast_tts(
+                    "Hello", "vi", Path("unused.mp3"), tts.TtsOptions()
+                )
             spawn.assert_not_called()
 
     def test_termination_escalates_for_process_ignoring_sigterm(self):
@@ -258,34 +270,19 @@ class ProcessTests(unittest.TestCase):
                 return child
 
             with (
-                patch.dict(os.environ, {"SONIFY_TTS_TIMEOUT": "0.1"}),
+                patch.dict(
+                    os.environ,
+                    {"SONIFY_TTS_TIMEOUT": "0.1", "SONIFY_FAST_TTS_BIN": str(binary)},
+                ),
                 patch("sonify.core.tts.subprocess.Popen", side_effect=spawn),
                 self.assertRaisesRegex(SonifyError, "quá thời gian"),
             ):
                 tts.synthesize_fast_tts(
-                    "Hello", "vi", directory / "audio.mp3", binary=str(binary)
+                    "Hello", "vi", directory / "audio.mp3", tts.TtsOptions()
                 )
             self.assertEqual(len(children), 1)
             self.assertIsNotNone(children[0].poll())
             self.assertTrue(children[0].stderr.closed)
-
-    def test_cancelled_auto_does_not_start_fallback(self):
-        cancelled = threading.Event()
-
-        def fail(*_args):
-            cancelled.set()
-            raise RuntimeError("failed")
-
-        with tempfile.TemporaryDirectory() as temp_dir:
-            with (
-                patch("sonify.core.tts.synthesize_gtts", side_effect=fail),
-                patch("sonify.core.tts.synthesize_piper") as piper,
-                self.assertRaises(SonifyError),
-            ):
-                tts.synthesize(
-                    "Hello", "vi", Path(temp_dir), "auto", cancelled=cancelled
-                )
-            piper.assert_not_called()
 
     def test_cancelled_translation_does_not_start_next_chunk(self):
         cancelled = threading.Event()

@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from sonify.core import translator
+from sonify.core import translator, tts
 from sonify.core.orchestration import Job, Orchestrator, State
 from sonify.core.result import Err, Ok
 
@@ -59,16 +59,12 @@ class StateMachineTests(unittest.TestCase):
             _text,
             _target,
             _directory,
-            _engine,
-            _voice,
+            options,
             *,
             cancelled,
-            fast_tts_bin,
-            fast_tts_jobs,
         ):
             visited.append(machine.state)
-            self.assertEqual(_engine, "gtts")
-            self.assertEqual(fast_tts_jobs, 16)
+            self.assertEqual(options, tts.TtsOptions("piper", "custom"))
             return Path("translation.wav")
 
         def playback(_audio, speed):
@@ -88,8 +84,8 @@ class StateMachineTests(unittest.TestCase):
             request = {
                 "target": "vi",
                 "source": "en",
-                "tts_engine": "gtts",
-                "fast_tts_jobs": "16",
+                "tts_engine": "piper",
+                "voice": "custom",
             }
             machine.toggle(request)
             job = machine.current

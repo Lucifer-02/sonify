@@ -10,6 +10,7 @@ import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
+from .core import tts
 from .core.errors import SonifyError
 from .core.instrumentation import LOGGER
 from .platform import ipc
@@ -75,18 +76,19 @@ def configure_logging(debug: bool = False) -> Path | None:
     return path
 
 
-def doctor(fast_tts_bin: str | None = None) -> str:
+def doctor() -> str:
     """Report local configuration without changing desktop settings or using HTTP."""
-    candidate = fast_tts_bin or os.environ.get("SONIFY_FAST_TTS_BIN") or "fast-tts"
-    candidate = str(Path(candidate).expanduser())
-    resolved = shutil.which(candidate)
+    try:
+        fast_tts = tts.fast_tts_binary(os.environ)
+    except SonifyError:
+        fast_tts = "MISSING"
     lines = [
         f"Python: {platform.python_version()}",
         f"Executable: {sys.executable}",
         f"Session: {os.environ.get('XDG_SESSION_TYPE', 'unknown')}",
         f"DISPLAY: {os.environ.get('DISPLAY', '(unset)')}",
         f"WAYLAND_DISPLAY: {os.environ.get('WAYLAND_DISPLAY', '(unset)')}",
-        f"fast-tts: {resolved or 'MISSING'}",
+        f"fast-tts: {fast_tts}",
     ]
     for name in ("mpv", "ffplay", "wl-paste", "xclip", "xsel"):
         lines.append(f"{name}: {shutil.which(name) or 'MISSING'}")

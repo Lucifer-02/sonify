@@ -15,14 +15,13 @@ REQUEST = {"text": "Hello", "target": "vi", "source": "en", "tts_engine": "piper
 
 
 class CancellationTests(unittest.TestCase):
-    def machine(self, **kwargs):
+    def machine(self):
         player = Mock()
         player.wait.return_value = 0
         return Orchestrator(
             Mock(),
             Mock(return_value=Path("audio.wav")),
             Mock(return_value=player),
-            **kwargs,
         )
 
     def run_job(self, machine, request=None):
@@ -42,53 +41,6 @@ class CancellationTests(unittest.TestCase):
         machine._run(job, REQUEST | {"text": None})
         machine.extract.assert_not_called()
         machine.synthesize.assert_not_called()
-
-    @patch("sonify.core.translator.translate", return_value=Ok("Xin chào"))
-    def test_cancel_waiting_for_piper_lock_exits_without_acquiring(self, _translate):
-        machine = self.machine()
-        machine.synthesis_lock.acquire()
-        self.addCleanup(machine.synthesis_lock.release)
-        reached = threading.Event()
-        original = machine._advance
-
-        def advance(job, state):
-            result = original(job, state)
-            if state is State.SYNTHESIZING:
-                reached.set()
-            return result
-
-        machine._advance = advance
-        job, worker = self.run_job(machine)
-        self.assertTrue(reached.wait(2))
-        machine.stop()
-        worker.join(1)
-        self.assertFalse(worker.is_alive())
-        self.assertTrue(job.cancelled.is_set())
-        machine.synthesize.assert_not_called()
-
-    @patch("sonify.core.translator.translate", return_value=Ok("Xin chào"))
-    @patch("sonify.core.orchestration.log_failure")
-    def test_piper_lock_wait_has_deadline(self, log_failure, _translate):
-        machine = self.machine(synthesis_wait=0.05)
-        machine.synthesis_lock.acquire()
-        self.addCleanup(machine.synthesis_lock.release)
-        _, worker = self.run_job(machine)
-        worker.join(1)
-        self.assertFalse(worker.is_alive())
-        self.assertEqual(machine.state, State.IDLE)
-        machine.synthesize.assert_not_called()
-        self.assertIn("Piper", str(log_failure.call_args.args[1]))
-
-    @patch("sonify.core.translator.translate", return_value=Ok("Xin chào"))
-    def test_fast_tts_does_not_wait_for_shared_piper_model(self, _translate):
-        machine = self.machine()
-        machine.synthesis_lock.acquire()
-        self.addCleanup(machine.synthesis_lock.release)
-        _, worker = self.run_job(machine, REQUEST | {"tts_engine": "fast-tts"})
-        worker.join(1)
-        self.assertFalse(worker.is_alive())
-        machine.synthesize.assert_called_once()
-        machine.start_playback.assert_called_once()
 
     @patch("sonify.core.translator.translate", return_value=Ok("Xin chào"))
     def test_cancel_during_player_spawn_remains_responsive_and_reaps_child(

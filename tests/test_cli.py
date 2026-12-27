@@ -7,7 +7,7 @@ from importlib.metadata import version
 from unittest.mock import patch
 
 from sonify import cli
-from sonify.core import translator
+from sonify.core import translator, tts
 from sonify.core.errors import SonifyError
 from sonify.core.result import Err, Ok
 from sonify.platform import selection as extract_text
@@ -39,15 +39,12 @@ class EngineCliTests(unittest.TestCase):
                         "Xin chào",
                         "--tts-engine",
                         engine,
-                        "--fast-tts-jobs",
-                        "16",
                     ],
                 ),
                 patch("sonify.cli.audio.speak") as speak,
             ):
                 cli.main()
-                self.assertEqual(speak.call_args.args[3], engine)
-                self.assertEqual(speak.call_args.kwargs["fast_tts_jobs"], 16)
+                self.assertEqual(speak.call_args.args[3], tts.TtsOptions(engine))
 
     def test_toggle_sends_engine_name_to_daemon(self):
         with (
@@ -60,8 +57,6 @@ class EngineCliTests(unittest.TestCase):
                     "--record-selections",
                     "--tts-engine",
                     "gtts",
-                    "--fast-tts-jobs",
-                    "12",
                 ],
             ),
             patch("sonify.platform.ipc.send", return_value="started") as send,
@@ -69,8 +64,7 @@ class EngineCliTests(unittest.TestCase):
         ):
             cli.main()
         request = send.call_args.args[0]
-        self.assertEqual(request["tts_engine"], "gtts")
-        self.assertEqual(request["fast_tts_jobs"], "12")
+        self.assertEqual(tts.TtsOptions.from_request(request), tts.TtsOptions("gtts"))
         self.assertEqual(request["record_selections"], "1")
 
     def test_rejects_no_play_where_audio_is_the_purpose(self):
@@ -102,18 +96,33 @@ class EngineCliTests(unittest.TestCase):
                 cli.main()
             self.assertEqual(raised.exception.code, 2)
 
-    @patch.dict(os.environ, {"XDG_CURRENT_DESKTOP": "GNOME"})
+    def test_has_no_options_for_a_single_engine(self):
+        options = [
+            option
+            for action in cli.build_parser()._actions
+            for option in action.option_strings
+        ]
+        for engine in tts.BACKENDS:
+            self.assertFalse([o for o in options if engine in o], engine)
+
     @patch("sonify.platform.hotkey.gsettings", return_value="[]")
-    def test_hotkey_persists_engine_name(self, gsettings):
-        with contextlib.redirect_stdout(io.StringIO()):
+    def test_hotkey_persists_engine_name_and_settings(self, gsettings):
+        environment = {
+            "XDG_CURRENT_DESKTOP": "GNOME",
+            "SONIFY_FAST_TTS_BIN": os.path.relpath(sys.executable),
+            "SONIFY_FAST_TTS_JOBS": "16",
+            "SONIFY_VOICE_DIR": "voices",
+        }
+        with (
+            patch.dict(os.environ, environment),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
             install_hotkey(
                 "<Control><Alt>s",
                 "vi",
                 "auto",
-                "piper",
-                None,
+                tts.TtsOptions("piper", "custom"),
                 2.0,
-                fast_tts_jobs=16,
                 record_selections=True,
             )
         command_call = next(
@@ -121,8 +130,17 @@ class EngineCliTests(unittest.TestCase):
             for call in gsettings.call_args_list
             if len(call.args) >= 3 and call.args[2] == "command"
         )
+        self.assertTrue(command_call.args[3].startswith("env SONIFY_"))
+        self.assertIn(
+            f"SONIFY_FAST_TTS_BIN={os.path.abspath(sys.executable)} ",
+            command_call.args[3],
+        )
+        self.assertIn("SONIFY_FAST_TTS_JOBS=16 ", command_call.args[3])
+        self.assertIn(
+            f"SONIFY_VOICE_DIR={os.path.abspath('voices')} ", command_call.args[3]
+        )
         self.assertIn("--tts-engine piper", command_call.args[3])
-        self.assertIn("--fast-tts-jobs 16", command_call.args[3])
+        self.assertIn("--voice custom", command_call.args[3])
         self.assertIn("--record-selections", command_call.args[3])
 
     @patch.dict(os.environ, {"XDG_CURRENT_DESKTOP": "GNOME"})
@@ -140,7 +158,7 @@ class EngineCliTests(unittest.TestCase):
                 patch("sonify.platform.hotkey.gsettings", return_value=raw) as settings,
                 contextlib.redirect_stdout(io.StringIO()),
             ):
-                install_hotkey("F3", "vi", "auto", "fast-tts", None, 2.0)
+                install_hotkey("F3", "vi", "auto", tts.TtsOptions(), 2.0)
                 self.assertEqual(
                     settings.call_args.args,
                     (

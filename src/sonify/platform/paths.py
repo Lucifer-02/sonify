@@ -2,13 +2,14 @@
 
 import os
 import tempfile
+from collections.abc import Mapping
 from pathlib import Path
 
 from ..core.errors import SonifyError
 
 
-def voice_dir() -> Path:
-    if custom := os.environ.get("SONIFY_VOICE_DIR"):
+def voice_dir(settings: Mapping[str, str] = os.environ) -> Path:
+    if custom := settings.get("SONIFY_VOICE_DIR"):
         return Path(custom).expanduser()
     data_home = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share"))
     return data_home / "sonify" / "voices"

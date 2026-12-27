@@ -349,6 +349,7 @@ class RecordingIntegrationTests(unittest.TestCase):
                         "SONIFY_USAGE_DIR": str(directory),
                         "SONIFY_LOG_FILE": str(root / "operational.log"),
                         "SONIFY_DEBUG": "0",
+                        "SONIFY_FAST_TTS_BIN": str(root / "missing-tts"),
                         "SONIFY_RECORD_SELECTIONS": "0",
                         "DISPLAY": ":test",
                         "WAYLAND_DISPLAY": "",
@@ -364,7 +365,6 @@ class RecordingIntegrationTests(unittest.TestCase):
                         "source": "vi",
                         "target": "vi",
                         "selection_backend": "xclip",
-                        "fast_tts_bin": str(root / "missing-tts"),
                         "record_selections": "1",
                     }
                     self.assertEqual(ipc.send(request), "started")

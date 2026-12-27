@@ -24,9 +24,17 @@ from sonify.core.result import Err
 result = translator.translate("Hello world", target="vi", source="en")
 if isinstance(result, Err):
     raise RuntimeError(result.error.message)
-audio = tts.synthesize(result.value, "vi", Path("."), engine="fast-tts")
+audio = tts.synthesize(result.value, "vi", Path("."), tts.TtsOptions("fast-tts"))
 print(audio)  # Đường dẫn MP3; ứng dụng quyết định cách phát.
 ```
+
+Mọi engine dùng chung một giao diện: `synthesize(text, language, output_dir,
+options, cancelled=...)`. `TtsOptions` gồm `engine`, `voice`, `voice_directory` và
+`settings`; `voice` và `voice_directory` chỉ áp dụng cho engine hỗ trợ chọn giọng. Engine nào cũng ném `SonifyError`
+khi lỗi hoặc bị hủy và không để lại tệp dở dang. Cấu hình riêng của từng
+engine lấy từ biến môi trường, khai báo trong `ENGINE_SETTINGS`, và đi trong
+`settings` nên nơi gọi không cần biết tên từng mục. Để thêm engine, viết một hàm tổng hợp, đăng
+ký vào `BACKENDS` và thêm tên vào `Engine` trong `core/tts.py`.
 
 Mỗi lần tạo giọng trả về một tệp có tên riêng trong thư mục đầu ra đã tồn tại;
 ứng dụng gọi chịu trách nhiệm xóa tệp sau khi dùng. `fast-tts` dọn văn bản tạm
@@ -47,7 +55,7 @@ Yêu cầu Python 3.14+, [`uv`](https://docs.astral.sh/uv/), binary `fast-tts` (
 ```bash
 uv sync
 cargo build --release --manifest-path ../fast_tts/Cargo.toml
-uv run sonify --install-hotkey --fast-tts-bin ../fast_tts/target/release/fast-tts
+SONIFY_FAST_TTS_BIN=../fast_tts/target/release/fast-tts uv run sonify --install-hotkey
 ```
 
 Sau đó bôi đen văn bản trong ứng dụng và nhấn **F3**. Phím tắt khởi động Sonify chạy nền và bắt đầu dịch, đọc. Nhấn lại trong lúc đang dịch, tạo giọng nói hoặc phát âm thanh để **hủy tác vụ và ngắt âm thanh**. Khi đọc xong, tiến trình nền vẫn chờ lần nhấn tiếp theo. Chạy `uv run sonify --status` để xem trạng thái, hoặc `uv run sonify --stop-daemon` để tắt nó. Chạy `uv run sonify --version` để xem phiên bản.
@@ -64,23 +72,31 @@ CLI chọn engine bằng `--tts-engine fast-tts|gtts|piper|auto`. Các tên nhó
 cần cài lại; chạy `uv run sonify --stop-daemon` sau khi cập nhật để daemon nhận
 request với tên engine mới.
 
+Các cờ `--fast-tts-bin` và `--fast-tts-jobs` cũng đã bị bỏ, thay bằng
+`SONIFY_FAST_TTS_BIN` và `SONIFY_FAST_TTS_JOBS`. Phím tắt đã cài với hai cờ này
+sẽ không chạy cho đến khi cài lại bằng `--install-hotkey`.
+
 ### Engine fast-tts
 
-[`fast_tts`](../fast_tts/) là engine online mặc định, tạo MP3 bằng Google Translate TTS. Sonify tìm `fast-tts` trong `PATH`; có thể chỉ rõ binary bằng `--fast-tts-bin` hoặc biến môi trường `SONIFY_FAST_TTS_BIN`.
+[`fast_tts`](../fast_tts/) là engine online mặc định, tạo MP3 bằng Google Translate TTS. Sonify tìm `fast-tts` trong `PATH`; có thể chỉ rõ binary bằng biến môi trường `SONIFY_FAST_TTS_BIN`.
 
 ```bash
-uv run sonify --speak-text 'Xin chào Việt Nam' --fast-tts-bin ../fast_tts/target/release/fast-tts
-uv run sonify --install-hotkey --fast-tts-bin ../fast_tts/target/release/fast-tts
+export SONIFY_FAST_TTS_BIN=../fast_tts/target/release/fast-tts
+uv run sonify --speak-text 'Xin chào Việt Nam'
+uv run sonify --install-hotkey
 ```
 
 Sonify gọi `fast-tts --jobs 8` mặc định (trước đây engine tự dùng 4). Đổi
-concurrency bằng `--fast-tts-jobs N`, phạm vi 1–32. Tùy chọn được truyền qua
-CLI, daemon và lưu khi cài phím tắt. Text ngắn chỉ có một request không được
-lợi từ tăng jobs; engine giới hạn số worker theo số chunk thực tế.
+concurrency bằng `SONIFY_FAST_TTS_JOBS`, phạm vi 1–32. `--install-hotkey` lưu
+`SONIFY_FAST_TTS_BIN`, `SONIFY_FAST_TTS_JOBS`, `SONIFY_TTS_TIMEOUT` và
+`SONIFY_VOICE_DIR` đang đặt vào lệnh phím tắt. Mỗi lần `--toggle` gửi các giá trị
+này kèm yêu cầu, nên thay đổi có hiệu lực ngay mà không cần khởi động lại daemon.
+Text ngắn chỉ có một request không được lợi từ tăng jobs; engine giới hạn số
+worker theo số chunk thực tế.
 
 ```bash
-uv run sonify --speak-text 'Xin chào Việt Nam' --fast-tts-jobs 8 --fast-tts-bin ../fast_tts/target/release/fast-tts
-uv run sonify --install-hotkey --fast-tts-jobs 16 --fast-tts-bin ../fast_tts/target/release/fast-tts
+SONIFY_FAST_TTS_JOBS=8 uv run sonify --speak-text 'Xin chào Việt Nam'
+SONIFY_FAST_TTS_JOBS=16 uv run sonify --install-hotkey
 uv run python tools/benchmark_tts_jobs.py --jobs 4 8 16 --rounds 5
 ```
 
@@ -97,12 +113,12 @@ Có thể đổi giữa `ffplay` và `mpv` bằng cách cài trình phát mong m
 Để dùng ngôn ngữ khác hoặc cài lại phím tắt F3, chạy:
 
 ```bash
-uv run sonify --to en --install-hotkey --binding F3 --fast-tts-bin ../fast_tts/target/release/fast-tts
+SONIFY_FAST_TTS_BIN=../fast_tts/target/release/fast-tts uv run sonify --to en --install-hotkey --binding F3
 ```
 
-Giọng Piper mặc định có tên cho `vi` và `en`; cần tải giọng tương ứng bằng `--download-voice` trước khi dùng offline. `--voice` chỉ dùng với Piper, để chọn mô hình đã tải hoặc đường dẫn `.onnx`. gTTS dùng mã ngôn ngữ từ `--to`. Có thể thử dịch không phát âm bằng `uv run sonify --text 'Hello world' --no-play`. `--no-play` chỉ dùng khi dịch ở tiền cảnh; Sonify báo lỗi nếu kết hợp với `--speak-text`, `--toggle` hoặc `--install-hotkey`. Nếu nhận diện sai ngôn ngữ nguồn, dùng `--from en`.
+Giọng Piper mặc định có tên cho `vi` và `en`; cần tải giọng tương ứng bằng `--download-voice` trước khi dùng offline. `--voice` dùng với engine hỗ trợ chọn giọng (hiện chỉ có Piper), để chọn mô hình đã tải hoặc đường dẫn `.onnx`. gTTS dùng mã ngôn ngữ từ `--to`. Có thể thử dịch không phát âm bằng `uv run sonify --text 'Hello world' --no-play`. `--no-play` chỉ dùng khi dịch ở tiền cảnh; Sonify báo lỗi nếu kết hợp với `--speak-text`, `--toggle` hoặc `--install-hotkey`. Nếu nhận diện sai ngôn ngữ nguồn, dùng `--from en`.
 
-Nếu không dùng GNOME, tạo phím tắt trong cài đặt desktop với lệnh tuyệt đối `/đường/dẫn/sonify/.venv/bin/sonify --toggle --to vi --fast-tts-bin /đường/dẫn/fast-tts`. Trên GNOME, lệnh `--install-hotkey` chỉ thay đổi mục phím tắt tên `sonify`, giữ các mục phím tắt khác.
+Nếu không dùng GNOME, tạo phím tắt trong cài đặt desktop với lệnh tuyệt đối `env SONIFY_FAST_TTS_BIN=/đường/dẫn/fast-tts /đường/dẫn/sonify/.venv/bin/sonify --toggle --to vi`. Trên GNOME, lệnh `--install-hotkey` chỉ thay đổi mục phím tắt tên `sonify`, giữ các mục phím tắt khác.
 
 ## Cách xử lý bản dịch
 
@@ -174,7 +190,7 @@ Kiểm tra Python, engine, trình phát, công cụ lấy vùng chọn, mô hìn
 đường dẫn socket/log và trạng thái daemon mà không gọi mạng:
 
 ```bash
-uv run sonify --doctor --fast-tts-bin ../fast_tts/target/release/fast-tts
+SONIFY_FAST_TTS_BIN=../fast_tts/target/release/fast-tts uv run sonify --doctor
 uv run sonify --log-path
 ```
 
@@ -241,8 +257,8 @@ Bật debug để thêm thông tin chunk/cache, chuyển trạng thái và vị 
 
 ```bash
 uv run sonify --debug --text 'Hello world' --no-play
-uv run sonify --debug --speak-text 'Xin chào' --fast-tts-bin ../fast_tts/target/release/fast-tts
-uv run sonify --debug --toggle --fast-tts-bin ../fast_tts/target/release/fast-tts
+uv run sonify --debug --speak-text 'Xin chào'
+uv run sonify --debug --toggle
 ```
 
 Có thể dùng `SONIFY_DEBUG=1`. Với phím tắt, thêm `--debug` vào lệnh
@@ -256,20 +272,21 @@ Khi không nghe âm thanh, lần lượt tách các bước:
 
 1. `--doctor` kiểm tra thiếu binary/module/mô hình và kết nối daemon.
 2. `--text 'Hello world' --no-play --debug` kiểm tra dịch độc lập.
-3. `--speak-text 'Xin chào' --debug --fast-tts-bin ...` kiểm tra TTS và trình phát.
+3. `--speak-text 'Xin chào' --debug` kiểm tra TTS và trình phát.
 4. Nếu ba bước trên chạy được, thử vùng chọn bằng `--no-play --debug` và đọc
    dòng `selection backend=...` trong log.
 
 `fast-tts` có giới hạn tổng thời gian chạy mặc định 180 giây. Đổi bằng
 `SONIFY_TTS_TIMEOUT`, ví dụ `SONIFY_TTS_TIMEOUT=60`; giá trị phải hữu hạn và
-lớn hơn 0. Daemon kế thừa biến này khi khởi động, nên restart sau khi đổi.
+lớn hơn 0. Giá trị được gửi theo từng yêu cầu, không cần restart daemon.
 Hủy tác vụ sẽ ngăn các request dịch/gTTS tiếp theo; request HTTP đang chạy
-vẫn cần kết thúc hoặc hết timeout. Với Piper, hủy sẽ bỏ kết quả sau khi tổng
-hợp xong; không cưỡng bức dừng thread đang chạy mô hình. Trình phát và
+vẫn cần kết thúc hoặc hết timeout. Với Piper, hủy có
+hiệu lực sau câu đang tổng hợp; không cưỡng bức dừng thread đang chạy mô hình. Trình phát và
 `fast-tts` được terminate, kill nếu cần và thu hồi tiến trình.
 
 Tác vụ chờ mô hình Piper dùng chung sẽ kiểm tra hủy mỗi 0,1 giây và báo lỗi
-nếu chờ quá 10 giây. `fast-tts` và gTTS không phải chờ khóa Piper. Daemon giữ
+nếu chờ quá 10 giây. `fast-tts` và gTTS không phải chờ khóa Piper;
+chế độ `auto` chỉ chờ khi đã chuyển sang Piper. Daemon giữ
 tối đa 4 worker chưa kết thúc để tránh tích lũy thread khi nhấn phím liên tục;
 khi đạt giới hạn, yêu cầu mới báo bận. Việc khởi chạy player không giữ khóa
 điều khiển; nếu hủy đúng lúc player đang khởi chạy, worker sẽ thu hồi player

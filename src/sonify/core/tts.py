@@ -1,6 +1,13 @@
-"""Select and run Piper, gTTS, or the fast-tts CLI."""
+"""Create speech through one interface shared by every TTS engine.
+
+Callers choose an engine and, where supported, a voice with ``TtsOptions``.
+Settings that only make sense for one engine come from environment variables (see
+``ENGINE_SETTINGS``). Callers carry them as one opaque ``settings`` value.
+"""
 
 import contextlib
+import itertools
+import json
 import os
 import shutil
 import subprocess
@@ -8,26 +15,30 @@ import tempfile
 import threading
 import time
 import wave
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Mapping
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Literal, get_args
 
-from .errors import SonifyError
-from .instrumentation import LOGGER, stage
+from .errors import SonifyError, user_message
+from .instrumentation import LOGGER, log_failure, stage
 from .processes import stop_process
 
-Engine = Literal["piper", "gtts", "auto", "fast-tts"]
+Engine = Literal["fast-tts", "gtts", "piper", "auto"]
+ENGINES: tuple[Engine, ...] = get_args(Engine)
 DEFAULT_ENGINE: Engine = "fast-tts"
 DEFAULT_SPEED = 2.0
 DEFAULT_TIMEOUT = 180.0
 DEFAULT_FAST_TTS_JOBS = 8
-ENGINES = ("fast-tts", "gtts", "piper", "auto")
+# Longest wait for another job to finish with the shared Piper model.
+PIPER_WAIT = 10.0
 
 PIPER_VOICES = {
     "vi": "vi_VN-vais1000-medium",
     "en": "en_US-lessac-medium",
 }
+_piper_lock = threading.Lock()
 
 
 def engine_from(value: str | None) -> Engine:
@@ -38,15 +49,107 @@ def engine_from(value: str | None) -> Engine:
 
 def fast_tts_jobs(value: int | str) -> int:
     """Validate the concurrency limit supported by fast-tts."""
-    if isinstance(value, bool) or not isinstance(value, (int, str)):
-        raise SonifyError("fast-tts jobs phải là số nguyên từ 1 đến 32.")
     try:
         jobs = int(value)
-    except (TypeError, ValueError) as exc:
-        raise SonifyError("fast-tts jobs phải là số nguyên từ 1 đến 32.") from exc
+    except ValueError:
+        jobs = 0
     if not 1 <= jobs <= 32:
-        raise SonifyError("fast-tts jobs phải là số nguyên từ 1 đến 32.")
+        raise SonifyError("SONIFY_FAST_TTS_JOBS phải là số nguyên từ 1 đến 32.")
     return jobs
+
+
+def _fast_tts_timeout(value: float | str) -> float:
+    try:
+        timeout = float(value)
+    except ValueError as exc:
+        raise SonifyError("SONIFY_TTS_TIMEOUT phải là số giây dương.") from exc
+    if not 0 < timeout < float("inf"):
+        raise SonifyError("SONIFY_TTS_TIMEOUT phải là số giây dương.")
+    return timeout
+
+
+def _absolute_path(value: str) -> str:
+    return os.path.abspath(Path(value).expanduser())
+
+
+def _command(value: str) -> str:
+    """Keep a bare name for PATH lookup; make any other path absolute."""
+    return _absolute_path(value) if os.sep in value else value
+
+
+# Engine-specific environment variables. Each function validates a value and makes
+# it independent of the working directory, so it can be sent to the daemon.
+ENGINE_SETTINGS: dict[str, Callable[[str], object]] = {
+    "SONIFY_FAST_TTS_BIN": _command,
+    "SONIFY_FAST_TTS_JOBS": fast_tts_jobs,
+    "SONIFY_TTS_TIMEOUT": _fast_tts_timeout,
+    "SONIFY_VOICE_DIR": _absolute_path,
+}
+
+
+def engine_settings(values: Mapping[str, str]) -> dict[str, str]:
+    """Pick and validate the engine settings present in ``values``."""
+    return {
+        name: str(normalize(values[name]))
+        for name, normalize in ENGINE_SETTINGS.items()
+        if values.get(name)
+    }
+
+
+def _settings_from_json(value: str) -> dict[str, str]:
+    try:
+        settings = json.loads(value)
+    except ValueError as exc:
+        raise SonifyError("Cấu hình engine không phải JSON hợp lệ.") from exc
+    if not isinstance(settings, dict) or any(
+        name not in ENGINE_SETTINGS or not isinstance(item, str)
+        for name, item in settings.items()
+    ):
+        raise SonifyError("Cấu hình engine không hợp lệ.")
+    return engine_settings(settings)
+
+
+@dataclass(frozen=True)
+class TtsOptions:
+    """Validated speech options shared by every engine.
+
+    ``voice`` and ``voice_directory`` only apply to engines with voice selection.
+    """
+
+    engine: Engine = DEFAULT_ENGINE
+    voice: str | None = None
+    voice_directory: Path | None = None
+    settings: Mapping[str, str] = field(
+        default_factory=lambda: engine_settings(os.environ)
+    )
+
+    def __post_init__(self) -> None:
+        engine = engine_from(self.engine)
+        if self.voice and (engine == "auto" or not BACKENDS[engine].selects_voice):
+            raise SonifyError(f"Engine {engine} không hỗ trợ chọn giọng.")
+
+    @classmethod
+    def from_request(cls, request: Mapping[str, str | None]) -> TtsOptions:
+        """Read the options carried by a daemon request."""
+        engine = engine_from(request.get("tts_engine"))
+        voice = request.get("voice")
+        settings = request.get("tts_settings")
+        if settings is None:
+            return cls(engine, voice)
+        return cls(engine, voice, settings=_settings_from_json(settings))
+
+    def to_request(self) -> dict[str, str | None]:
+        """Return the request fields read by ``from_request``."""
+        return {
+            "tts_engine": self.engine,
+            "voice": self.voice,
+            "tts_settings": json.dumps(dict(self.settings)),
+        }
+
+
+def _raise_if_cancelled(cancelled: threading.Event | None) -> None:
+    if cancelled is not None and cancelled.is_set():
+        raise SonifyError("Đã hủy tạo giọng.")
 
 
 def model_path(voice: str, voice_directory: Path | None = None) -> Path:
@@ -71,99 +174,122 @@ def load_voice(path: Path):
     return PiperVoice.load(str(path))
 
 
+@contextlib.contextmanager
+def _piper_model(path: Path, cancelled: threading.Event | None) -> Iterator:
+    """Lend the shared model to one job at a time, waiting a bounded time."""
+    deadline = time.monotonic() + PIPER_WAIT
+    while not _piper_lock.acquire(timeout=0.1):
+        _raise_if_cancelled(cancelled)
+        if time.monotonic() >= deadline:
+            raise SonifyError("Piper vẫn đang xử lý tác vụ cũ; hãy thử lại sau.")
+    try:
+        _raise_if_cancelled(cancelled)
+        yield load_voice(path)
+    finally:
+        _piper_lock.release()
+
+
 def synthesize_piper(
-    value: str, voice: str, audio: Path, voice_directory: Path | None = None
+    text: str,
+    language: str,
+    audio: Path,
+    options: TtsOptions,
+    cancelled: threading.Event | None = None,
 ) -> None:
-    model = load_voice(model_path(voice, voice_directory))
-    with wave.open(str(audio), "wb") as output:
-        model.synthesize_wav(value, output)
+    """Create WAV audio offline; cancellation is checked between sentences."""
+    voice = options.voice or PIPER_VOICES.get(language)
+    if not voice:
+        raise SonifyError(f"Chưa cấu hình giọng Piper cho ngôn ngữ {language}.")
+    path = model_path(voice, options.voice_directory)
+    with _piper_model(path, cancelled) as model:
+        sentences = iter(model.synthesize(text))
+        first = next(sentences, None)
+        if first is None:
+            return  # The shared check reports the empty output.
+        with wave.open(str(audio), "wb") as output:
+            output.setframerate(first.sample_rate)
+            output.setsampwidth(first.sample_width)
+            output.setnchannels(first.sample_channels)
+            for sentence in itertools.chain([first], sentences):
+                _raise_if_cancelled(cancelled)
+                output.writeframes(sentence.audio_int16_bytes)
 
 
 def synthesize_gtts(
-    value: str,
-    target: str,
+    text: str,
+    language: str,
     audio: Path,
+    options: TtsOptions,
     cancelled: threading.Event | None = None,
 ) -> None:
-    from gtts import gTTS
+    """Create MP3 audio online; cancellation is checked between chunks."""
+    from gtts import gTTS, gTTSError
 
-    chunks = iter(gTTS(text=value, lang=target, timeout=(5, 15)).stream())
-    with audio.open("wb") as output:
-        while True:
-            if cancelled is not None and cancelled.is_set():
-                raise SonifyError("Đã hủy tạo giọng gTTS.")
-            try:
-                chunk = next(chunks)
-            except StopIteration:
-                break
-            output.write(chunk)
-    if audio.stat().st_size == 0:
-        raise SonifyError("gTTS không tạo được âm thanh MP3.")
+    try:
+        speech = gTTS(text=text, lang=language, timeout=(5, 15))
+    except ValueError as exc:
+        raise SonifyError(f"gTTS không hỗ trợ ngôn ngữ {language}.") from exc
+    try:
+        with audio.open("wb") as output:
+            for chunk in speech.stream():
+                output.write(chunk)
+                _raise_if_cancelled(cancelled)
+    except gTTSError as exc:
+        # gTTS describes the HTTP status only, never the text or URL.
+        raise SonifyError(f"gTTS thất bại: {exc}") from exc
 
 
-def _fast_tts_binary(configured: str | None) -> str:
-    candidate = configured or os.environ.get("SONIFY_FAST_TTS_BIN") or "fast-tts"
-    if "/" in candidate or "\\" in candidate:
-        path = Path(candidate).expanduser().resolve()
-        if path.is_file():
-            return str(path)
-    elif found := shutil.which(candidate):
-        return found
+def fast_tts_binary(settings: Mapping[str, str]) -> str:
+    """Locate the executable from SONIFY_FAST_TTS_BIN or PATH."""
+    candidate = settings.get("SONIFY_FAST_TTS_BIN") or "fast-tts"
+    if found := shutil.which(Path(candidate).expanduser()):
+        return os.path.abspath(found)
     raise SonifyError(
         f"Không tìm thấy fast-tts: {candidate}. "
-        "Dùng --fast-tts-bin hoặc thêm binary vào PATH."
+        "Đặt SONIFY_FAST_TTS_BIN hoặc thêm binary vào PATH."
     )
 
 
 def synthesize_fast_tts(
-    value: str,
+    text: str,
     language: str,
     audio: Path,
+    options: TtsOptions,
     cancelled: threading.Event | None = None,
-    binary: str | None = None,
-    jobs: int = DEFAULT_FAST_TTS_JOBS,
 ) -> None:
-    """Create MP3 audio using a cancellable fast-tts process."""
-    if cancelled is not None and cancelled.is_set():
-        raise SonifyError("Đã hủy tạo giọng fast-tts.")
-    with tempfile.TemporaryDirectory(prefix="sonify-tts-", dir=audio.parent) as temp:
-        temporary_audio = Path(temp) / "audio.mp3"
-        _synthesize_fast_tts(value, language, temporary_audio, cancelled, binary, jobs)
-        temporary_audio.replace(audio)
+    """Create MP3 audio online using a cancellable fast-tts process."""
+    settings = options.settings
+    jobs = fast_tts_jobs(settings.get("SONIFY_FAST_TTS_JOBS", DEFAULT_FAST_TTS_JOBS))
+    timeout = _fast_tts_timeout(settings.get("SONIFY_TTS_TIMEOUT", DEFAULT_TIMEOUT))
+    binary = fast_tts_binary(settings)
+    with tempfile.NamedTemporaryFile(
+        "w", encoding="utf-8", newline="", suffix=".txt", dir=audio.parent
+    ) as source:
+        # The engine owns normalization and request batching, including paragraphs.
+        source.write(text)
+        source.flush()
+        LOGGER.info("engine=fast-tts jobs=%d", jobs)
+        _run_fast_tts(
+            [
+                binary,
+                "--lang",
+                language,
+                "--jobs",
+                str(jobs),
+                "--input",
+                source.name,
+                "--output",
+                str(audio),
+            ],
+            timeout,
+            cancelled,
+        )
 
 
-def _synthesize_fast_tts(
-    value: str,
-    language: str,
-    audio: Path,
-    cancelled: threading.Event | None,
-    binary: str | None,
-    jobs: int,
+def _run_fast_tts(
+    command: list[str], timeout: float, cancelled: threading.Event | None
 ) -> None:
-    if cancelled is not None and cancelled.is_set():
-        raise SonifyError("Đã hủy tạo giọng fast-tts.")
-    jobs = fast_tts_jobs(jobs)
-    try:
-        timeout = float(os.environ.get("SONIFY_TTS_TIMEOUT", DEFAULT_TIMEOUT))
-    except ValueError as exc:
-        raise SonifyError("SONIFY_TTS_TIMEOUT phải là số giây dương.") from exc
-    if not 0 < timeout < float("inf"):
-        raise SonifyError("SONIFY_TTS_TIMEOUT phải là số giây dương.")
-    source = audio.with_suffix(".txt")
-    # The engine owns normalization and request batching, including paragraphs.
-    source.write_text(value, encoding="utf-8")
-    command = [
-        _fast_tts_binary(binary),
-        "--lang",
-        language,
-        "--jobs",
-        str(jobs),
-        "--input",
-        str(source),
-        "--output",
-        str(audio),
-    ]
-    LOGGER.info("engine=fast-tts jobs=%d", jobs)
+    """Run the command, killing and reaping it on timeout or cancellation."""
     try:
         process = subprocess.Popen(
             command,
@@ -176,8 +302,7 @@ def _synthesize_fast_tts(
     deadline = time.monotonic() + timeout
     try:
         while True:
-            if cancelled is not None and cancelled.is_set():
-                raise SonifyError("Đã hủy tạo giọng fast-tts.")
+            _raise_if_cancelled(cancelled)
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 LOGGER.error("engine=fast-tts timeout=%.1fs", timeout)
@@ -198,8 +323,26 @@ def _synthesize_fast_tts(
         LOGGER.error("engine=fast-tts returncode=%s", process.returncode)
         detail = stderr.decode("utf-8", errors="replace").strip()[-500:]
         raise SonifyError(f"fast-tts thất bại: {detail or process.returncode}")
-    if not audio.is_file() or audio.stat().st_size == 0:
-        raise SonifyError("fast-tts không tạo được âm thanh MP3.")
+
+
+@dataclass(frozen=True)
+class Backend:
+    """One concrete engine: everything the shared code needs to know about it."""
+
+    synthesize: Callable[
+        [str, str, Path, TtsOptions, threading.Event | None],
+        None,
+    ]
+    suffix: str
+    selects_voice: bool = False
+
+
+# "auto" is a policy over these engines, not an engine itself.
+BACKENDS: dict[Engine, Backend] = {
+    "fast-tts": Backend(synthesize_fast_tts, ".mp3"),
+    "gtts": Backend(synthesize_gtts, ".mp3"),
+    "piper": Backend(synthesize_piper, ".wav", selects_voice=True),
+}
 
 
 @contextlib.contextmanager
@@ -215,57 +358,59 @@ def _output_file(directory: Path, suffix: str) -> Iterator[Path]:
         raise
 
 
-def synthesize(
-    value: str,
-    target: str,
+def _run_engine(
+    engine: Engine,
+    text: str,
+    language: str,
     output_dir: Path,
-    engine: Engine = DEFAULT_ENGINE,
-    voice: str | None = None,
-    voice_directory: Path | None = None,
-    cancelled: threading.Event | None = None,
-    fast_tts_bin: str | None = None,
-    fast_tts_jobs: int = DEFAULT_FAST_TTS_JOBS,
+    options: TtsOptions,
+    cancelled: threading.Event | None,
 ) -> Path:
-    """Create speech with the selected engine; auto tries gTTS then Piper."""
-    LOGGER.info("tts engine=%s characters=%d", engine, len(value))
-    with stage("synthesis"):
-        engine = engine_from(engine)
-        if not value.strip():
-            raise SonifyError("Văn bản đầu vào trống.")
-        if cancelled is not None and cancelled.is_set():
-            raise SonifyError("Đã hủy tạo giọng.")
-        if voice and engine != "piper":
-            raise SonifyError("--voice chỉ dùng với engine piper.")
-
-        if engine == "fast-tts":
-            with _output_file(output_dir, ".mp3") as mp3:
-                synthesize_fast_tts(
-                    value, target, mp3, cancelled, fast_tts_bin, fast_tts_jobs
-                )
-            return mp3
-        gtts_error: Exception | None = None
-        if engine in {"gtts", "auto"}:
-            try:
-                with _output_file(output_dir, ".mp3") as mp3:
-                    synthesize_gtts(value, target, mp3, cancelled)
-                return mp3
-            except Exception as exc:
-                if engine == "gtts":
-                    raise
-                gtts_error = exc
-                LOGGER.warning(
-                    "engine=gtts fallback=piper error=%s", type(exc).__name__
-                )
-        if cancelled is not None and cancelled.is_set():
-            raise SonifyError("Đã hủy tạo giọng.")
+    """Give every engine the same cancellation, output and error behavior."""
+    backend = BACKENDS[engine]
+    with _output_file(output_dir, backend.suffix) as audio:
         try:
-            piper_voice = voice or PIPER_VOICES.get(target)
-            if not piper_voice:
-                raise SonifyError(f"Chưa cấu hình giọng Piper cho ngôn ngữ {target}.")
-            with _output_file(output_dir, ".wav") as wav:
-                synthesize_piper(value, piper_voice, wav, voice_directory)
-            return wav
-        except Exception as exc:
-            if gtts_error is not None:
-                raise SonifyError(f"gTTS lỗi: {gtts_error}; Piper lỗi: {exc}") from exc
+            backend.synthesize(text, language, audio, options, cancelled)
+        except SonifyError:
             raise
+        except Exception as exc:
+            log_failure(f"engine-{engine}", exc)
+            raise SonifyError(f"{engine} thất bại: {user_message(exc)}") from exc
+        _raise_if_cancelled(cancelled)
+        if audio.stat().st_size == 0:
+            raise SonifyError(f"{engine} không tạo được âm thanh.")
+    return audio
+
+
+def synthesize(
+    text: str,
+    language: str,
+    output_dir: Path,
+    options: TtsOptions,
+    *,
+    cancelled: threading.Event | None = None,
+) -> Path:
+    """Create an audio file, raising ``SonifyError`` on failure or cancellation.
+
+    ``auto`` tries gTTS, then Piper.
+    """
+    LOGGER.info("tts engine=%s characters=%d", options.engine, len(text))
+    with stage("synthesis"):
+        if not text.strip():
+            raise SonifyError("Văn bản đầu vào trống.")
+        _raise_if_cancelled(cancelled)
+        if options.engine != "auto":
+            return _run_engine(
+                options.engine, text, language, output_dir, options, cancelled
+            )
+        try:
+            return _run_engine("gtts", text, language, output_dir, options, cancelled)
+        except SonifyError as exc:
+            _raise_if_cancelled(cancelled)
+            online_error = exc
+            LOGGER.warning("engine=gtts fallback=piper")
+        try:
+            return _run_engine("piper", text, language, output_dir, options, cancelled)
+        except SonifyError as exc:
+            _raise_if_cancelled(cancelled)
+            raise SonifyError(f"{online_error}; {exc}") from exc

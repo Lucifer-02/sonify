@@ -20,16 +20,13 @@ from .result import Err
 class Synthesize(Protocol):
     def __call__(
         self,
-        value: str,
-        target: str,
+        text: str,
+        language: str,
         output_dir: Path,
-        engine: tts.Engine,
-        voice: str | None,
+        options: tts.TtsOptions,
         /,
         *,
         cancelled: threading.Event,
-        fast_tts_bin: str | None,
-        fast_tts_jobs: int,
     ) -> Path: ...
 
 
@@ -71,11 +68,9 @@ class Orchestrator:
         synthesize: Synthesize,
         start_playback: Callable[[Path, float], subprocess.Popen[bytes]],
         *,
-        synthesis_wait: float = 10.0,
         on_error: Callable[[str, Exception | TranslationError], None] | None = None,
     ) -> None:
         self.lock = threading.Lock()
-        self.synthesis_lock = threading.Lock()
         self.state = State.IDLE
         self.current: Job | None = None
         self.workers: set[threading.Thread] = set()
@@ -85,7 +80,6 @@ class Orchestrator:
         self.last_error: Exception | TranslationError | None = None
         # Keeps HTTPS connections warm between hotkey presses.
         self.sessions = translator.SessionPool(max_idle=MAX_WORKERS)
-        self.synthesis_wait = synthesis_wait
         self.on_error = on_error
         self.extract = extract
         self.synthesize = synthesize
@@ -204,37 +198,13 @@ class Orchestrator:
             if not self._advance(job, State.SYNTHESIZING):
                 return
             with tempfile.TemporaryDirectory(prefix="sonify-") as temp_dir:
-                engine = tts.engine_from(request.get("tts_engine"))
-                # Only engines using the shared Piper model need serialization.
-                locked = False
-                try:
-                    if engine in {"piper", "auto"}:
-                        deadline = time.monotonic() + self.synthesis_wait
-                        while not job.cancelled.is_set():
-                            locked = self.synthesis_lock.acquire(timeout=0.1)
-                            if locked:
-                                break
-                            if time.monotonic() >= deadline:
-                                raise SonifyError(
-                                    "Piper vẫn đang xử lý tác vụ cũ; hãy thử lại sau."
-                                )
-                    if job.cancelled.is_set():
-                        return
-                    audio = self.synthesize(
-                        translated,
-                        str(request["target"]),
-                        Path(temp_dir),
-                        engine,
-                        request.get("voice"),
-                        cancelled=job.cancelled,
-                        fast_tts_bin=request.get("fast_tts_bin"),
-                        fast_tts_jobs=tts.fast_tts_jobs(
-                            request.get("fast_tts_jobs") or tts.DEFAULT_FAST_TTS_JOBS
-                        ),
-                    )
-                finally:
-                    if locked:
-                        self.synthesis_lock.release()
+                audio = self.synthesize(
+                    translated,
+                    str(request["target"]),
+                    Path(temp_dir),
+                    tts.TtsOptions.from_request(request),
+                    cancelled=job.cancelled,
+                )
                 if not self._advance(job, State.PLAYING):
                     return
                 # Never hold the control lock while spawning an external player.

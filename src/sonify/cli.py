@@ -46,7 +46,10 @@ def build_parser() -> argparse.ArgumentParser:
         default="auto",
         help="Mã ngôn ngữ nguồn, mặc định: auto",
     )
-    parser.add_argument("--voice", help="Tên giọng Piper hoặc đường dẫn .onnx")
+    parser.add_argument(
+        "--voice",
+        help="Tên giọng đã tải hoặc đường dẫn mô hình, với engine hỗ trợ chọn giọng",
+    )
     parser.add_argument(
         "--speed",
         type=float,
@@ -68,16 +71,6 @@ def build_parser() -> argparse.ArgumentParser:
         const=tts.PIPER_VOICES["vi"],
         metavar="NAME",
         help="Tải giọng Piper để dùng offline (mặc định: tiếng Việt)",
-    )
-    parser.add_argument("--fast-tts-bin", help="Đường dẫn đến binary fast-tts")
-    parser.add_argument(
-        "--fast-tts-jobs",
-        type=int,
-        default=tts.DEFAULT_FAST_TTS_JOBS,
-        help=(
-            "Số request fast-tts song song, 1–32; "
-            f"mặc định: {tts.DEFAULT_FAST_TTS_JOBS}"
-        ),
     )
     parser.add_argument("--text", help="Dùng văn bản này thay cho đoạn đang bôi đen")
     parser.add_argument(
@@ -106,27 +99,26 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _validate(args: argparse.Namespace) -> None:
-    """Reject invalid option combinations and normalize paths and limits."""
-    if args.fast_tts_bin:
-        binary_path = Path(args.fast_tts_bin).expanduser()
-        if binary_path.is_file():
-            args.fast_tts_bin = str(binary_path.resolve())
+def _validate(args: argparse.Namespace) -> tts.TtsOptions:
+    """Reject invalid option combinations and return the speech options."""
     if not 0.5 <= args.speed <= 2.0:
         raise SonifyError("Tốc độ phát phải từ 0.5 đến 2.0.")
-    args.fast_tts_jobs = tts.fast_tts_jobs(args.fast_tts_jobs)
-    if args.voice and args.tts_engine != "piper":
-        raise SonifyError("--voice chỉ dùng với engine piper.")
+    options = tts.TtsOptions(args.tts_engine, args.voice)
     if args.no_play and (
         args.speak_text is not None or args.toggle or args.install_hotkey
     ):
         raise SonifyError(
             "--no-play không dùng với --speak-text, --toggle hoặc --install-hotkey."
         )
+    return options
 
 
 def _daemon_request(
-    args: argparse.Namespace, *, debug: bool, record_selections: bool
+    args: argparse.Namespace,
+    options: tts.TtsOptions,
+    *,
+    debug: bool,
+    record_selections: bool,
 ) -> dict[str, str | None]:
     """Build the IPC request for --stop-daemon, --status or --toggle."""
     if args.stop_daemon:
@@ -137,13 +129,10 @@ def _daemon_request(
         "action": "toggle",
         "target": args.to,
         "source": args.source,
-        "voice": args.voice,
-        "tts_engine": args.tts_engine,
+        **options.to_request(),
         "speed": str(args.speed),
         "text": args.text,
         "selection_backend": args.selection_backend,
-        "fast_tts_bin": args.fast_tts_bin,
-        "fast_tts_jobs": str(args.fast_tts_jobs),
         "debug": "1" if debug else "0",
         "record_selections": "1" if record_selections else "0",
     }
@@ -160,7 +149,7 @@ def _run(args: argparse.Namespace) -> None:
         print(log_path())
         return
     if args.doctor:
-        print(doctor(args.fast_tts_bin))
+        print(doctor())
         return
     LOGGER.info("cli started engine=%s debug=%s", args.tts_engine, debug)
     if debug:
@@ -168,20 +157,17 @@ def _run(args: argparse.Namespace) -> None:
             f"Sonify log: {configured_log or 'stderr (không ghi được file log)'}",
             file=sys.stderr,
         )
-    _validate(args)
+    options = _validate(args)
     if args.install_hotkey:
         install_hotkey(
             args.binding,
             args.to,
             args.source,
-            args.tts_engine,
-            args.voice,
+            options,
             args.speed,
             args.selection_backend,
-            args.fast_tts_bin,
             debug=debug,
             record_selections=record_selections,
-            fast_tts_jobs=args.fast_tts_jobs,
         )
         return
     if args.download_voice is not None:
@@ -190,15 +176,15 @@ def _run(args: argparse.Namespace) -> None:
         return
     if args.stop_daemon or args.status or args.toggle:
         request = _daemon_request(
-            args, debug=debug, record_selections=record_selections
+            args, options, debug=debug, record_selections=record_selections
         )
         print(ipc.send(request))
         return
     usage.configure(record_selections)
-    _run_foreground(args)
+    _run_foreground(args, options)
 
 
-def _run_foreground(args: argparse.Namespace) -> None:
+def _run_foreground(args: argparse.Namespace, options: tts.TtsOptions) -> None:
     """Translate input and play speech for a single foreground invocation."""
     # Imported here so hotkey toggles, which only talk to the daemon, skip
     # loading requests and the translation providers.
@@ -222,16 +208,7 @@ def _run_foreground(args: argparse.Namespace) -> None:
         print(translated, flush=True)
     if not args.no_play:
         with tempfile.TemporaryDirectory(prefix="sonify-") as temp_dir:
-            audio.speak(
-                translated,
-                args.to,
-                Path(temp_dir),
-                args.tts_engine,
-                args.voice,
-                args.speed,
-                args.fast_tts_bin,
-                fast_tts_jobs=args.fast_tts_jobs,
-            )
+            audio.speak(translated, args.to, Path(temp_dir), options, args.speed)
 
 
 def main() -> None:
