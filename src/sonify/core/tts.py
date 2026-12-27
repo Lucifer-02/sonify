@@ -25,6 +25,8 @@ from .errors import SonifyError, user_message
 from .instrumentation import LOGGER, log_failure, stage
 from .processes import stop_process
 
+# Called with a file that can be played already, while speech is still added to it.
+OnStart = Callable[[Path], None]
 Engine = Literal["fast-tts", "gtts", "offline-tts", "piper", "auto"]
 ENGINES: tuple[Engine, ...] = get_args(Engine)
 DEFAULT_ENGINE: Engine = "auto"
@@ -37,6 +39,8 @@ DEFAULT_TIMEOUT = 180.0
 # 6 s (2026-12), so "auto" gives up much earlier.
 AUTO_ONLINE_TIMEOUT = 15.0
 DEFAULT_FAST_TTS_JOBS = 8
+# WAV length used while the final one is unknown; players then read to the end.
+UNKNOWN_WAV_BYTES = 0xFFFFFFFF - 36
 # Longest wait for another job to finish with an engine kept in memory.
 MODEL_WAIT = 10.0
 
@@ -246,6 +250,7 @@ def synthesize_offline_tts(
     audio: Path,
     options: TtsOptions,
     cancelled: threading.Event | None = None,
+    on_start: OnStart | None = None,
 ) -> None:
     """Create WAV audio offline; cancelling stops the engine process at once."""
     from offline_tts import SAMPLE_RATE, TTSError
@@ -255,17 +260,24 @@ def synthesize_offline_tts(
     with (
         _exclusive("offline-tts", _offline_tts_lock, cancelled),
         _stop_on_cancel(speech.close, cancelled),
-        wave.open(str(audio), "wb") as output,
+        audio.open("wb") as file,
+        wave.open(file, "wb") as output,
     ):
         output.setframerate(SAMPLE_RATE)
         output.setsampwidth(2)
         output.setnchannels(1)
+        # Closing the file replaces this with the real length.
+        output.setnframes(UNKNOWN_WAV_BYTES // 2)
         try:
             for pcm in speech.stream(
                 text, lang=offline_tts_language(language), speaker=voice
             ):
                 _raise_if_cancelled(cancelled)
-                output.writeframes(pcm)
+                output.writeframesraw(pcm)
+                file.flush()
+                if pcm and on_start is not None:
+                    on_start(audio)
+                    on_start = None
         except TTSError as exc:
             _raise_if_cancelled(cancelled)
             raise SonifyError(f"offline-tts thất bại: {exc}") from exc
@@ -279,6 +291,7 @@ def synthesize_piper(
     audio: Path,
     options: TtsOptions,
     cancelled: threading.Event | None = None,
+    on_start: OnStart | None = None,
 ) -> None:
     """Create WAV audio offline; cancellation is checked between sentences."""
     voice = options.voice or PIPER_VOICES.get(language)
@@ -305,6 +318,7 @@ def synthesize_gtts(
     audio: Path,
     options: TtsOptions,
     cancelled: threading.Event | None = None,
+    on_start: OnStart | None = None,
 ) -> None:
     """Create MP3 audio online; cancellation is checked between chunks."""
     from gtts import gTTS, gTTSError
@@ -340,6 +354,7 @@ def synthesize_fast_tts(
     audio: Path,
     options: TtsOptions,
     cancelled: threading.Event | None = None,
+    on_start: OnStart | None = None,
 ) -> None:
     """Create MP3 audio online using a cancellable fast-tts process."""
     settings = options.settings
@@ -411,10 +426,14 @@ def _run_fast_tts(
 
 @dataclass(frozen=True)
 class Backend:
-    """One concrete engine: everything the shared code needs to know about it."""
+    """One concrete engine: everything the shared code needs to know about it.
+
+    An engine whose unfinished output is playable calls ``OnStart`` once, after
+    writing the first audio. Other engines ignore it.
+    """
 
     synthesize: Callable[
-        [str, str, Path, TtsOptions, threading.Event | None],
+        [str, str, Path, TtsOptions, threading.Event | None, OnStart | None],
         None,
     ]
     suffix: str
@@ -450,12 +469,13 @@ def _run_engine(
     output_dir: Path,
     options: TtsOptions,
     cancelled: threading.Event | None,
+    on_start: OnStart | None = None,
 ) -> Path:
     """Give every engine the same cancellation, output and error behavior."""
     backend = BACKENDS[engine]
     with _output_file(output_dir, backend.suffix) as audio:
         try:
-            backend.synthesize(text, language, audio, options, cancelled)
+            backend.synthesize(text, language, audio, options, cancelled, on_start)
         except SonifyError:
             raise
         except Exception as exc:
@@ -474,10 +494,12 @@ def synthesize(
     options: TtsOptions,
     *,
     cancelled: threading.Event | None = None,
+    on_start: OnStart | None = None,
 ) -> Path:
     """Create an audio file, raising ``SonifyError`` on failure or cancellation.
 
-    ``auto`` tries ``ONLINE_ENGINE``, then ``OFFLINE_ENGINE``.
+    ``auto`` tries ``ONLINE_ENGINE``, then ``OFFLINE_ENGINE``. ``on_start`` may be
+    called before this returns, with a file that is playable but still growing.
     """
     LOGGER.info("tts engine=%s characters=%d", options.engine, len(text))
     with stage("synthesis"):
@@ -486,7 +508,13 @@ def synthesize(
         _raise_if_cancelled(cancelled)
         if options.engine != "auto":
             return _run_engine(
-                options.engine, text, language, output_dir, options, cancelled
+                options.engine,
+                text,
+                language,
+                output_dir,
+                options,
+                cancelled,
+                on_start,
             )
         online_options = replace(
             options,
@@ -494,6 +522,7 @@ def synthesize(
             | dict(options.settings),
         )
         try:
+            # Without on_start: once speech is heard, it is too late to fall back.
             return _run_engine(
                 ONLINE_ENGINE, text, language, output_dir, online_options, cancelled
             )
@@ -503,7 +532,13 @@ def synthesize(
             LOGGER.warning("engine=%s fallback=%s", ONLINE_ENGINE, OFFLINE_ENGINE)
         try:
             return _run_engine(
-                OFFLINE_ENGINE, text, language, output_dir, options, cancelled
+                OFFLINE_ENGINE,
+                text,
+                language,
+                output_dir,
+                options,
+                cancelled,
+                on_start,
             )
         except SonifyError as exc:
             _raise_if_cancelled(cancelled)

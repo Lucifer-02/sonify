@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 
 from sonify.core.errors import SonifyError
 from sonify.core.orchestration import Job, Orchestrator, State
+from sonify.core.processes import stop_process
 from sonify.core.result import Ok
 
 REQUEST = {"text": "Hello", "target": "vi", "source": "en", "tts_engine": "piper"}
@@ -155,6 +156,56 @@ class CancellationTests(unittest.TestCase):
                 if child.stdout is not None:
                     child.stdout.close()
             worker.join(2)
+
+    @patch("sonify.core.translator.translate", return_value=Ok("Xin chào"))
+    def test_cancel_during_early_playback_stops_player_and_synthesis(self, _translate):
+        machine = self.machine()
+        playing = threading.Event()
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        self.addCleanup(stop_process, child)
+        machine.start_playback = Mock(return_value=child)
+
+        def synthesize(*_args, cancelled, on_start):
+            on_start(Path("audio.wav"))
+            playing.set()
+            if not cancelled.wait(2):
+                raise RuntimeError("test cancellation timeout")
+            raise SonifyError("Đã hủy tạo giọng.")
+
+        machine.synthesize = synthesize
+        _, worker = self.run_job(machine)
+        self.assertTrue(playing.wait(2))
+        self.assertEqual(machine.state, State.PLAYING)
+        machine.stop()
+        worker.join(3)
+        self.assertFalse(worker.is_alive())
+        self.assertIsNotNone(child.returncode)
+        self.assertEqual(machine.state, State.IDLE)
+        self.assertIsNone(machine.last_error)
+        machine.start_playback.assert_called_once()
+
+    @patch("sonify.core.translator.translate", return_value=Ok("Xin chào"))
+    def test_failed_early_start_is_retried_with_the_complete_file(self, _translate):
+        machine = self.machine()
+        player = machine.start_playback.return_value
+        complete = []
+
+        def start(_audio, _speed, event):
+            complete.append(event.is_set())
+            if len(complete) == 1:
+                raise OSError("cannot start")
+            return player
+
+        def synthesize(*_args, on_start, **_kwargs):
+            on_start(Path("audio.wav"))
+            return Path("audio.wav")
+
+        machine.start_playback, machine.synthesize = start, synthesize
+        _, worker = self.run_job(machine)
+        worker.join(3)
+        self.assertEqual(complete, [False, True])
+        self.assertEqual(machine.state, State.IDLE)
+        self.assertIsNone(machine.last_error)
 
     def test_shutdown_rejects_new_jobs(self):
         machine = self.machine()

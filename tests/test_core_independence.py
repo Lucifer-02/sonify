@@ -37,7 +37,7 @@ from sonify.core.result import Ok
 
 assert translator.translate("Hello", "en", "en") == Ok("Hello")
 with tempfile.TemporaryDirectory() as directory:
-    def synthesize(text, language, audio, options, cancelled):
+    def synthesize(text, language, audio, options, cancelled, on_start):
         audio.write_text(text)
     backend = tts.Backend(synthesize, ".mp3")
     with patch.dict(tts.BACKENDS, {"gtts": backend}):

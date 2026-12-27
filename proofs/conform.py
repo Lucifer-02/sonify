@@ -12,7 +12,7 @@ import threading
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from sonify.core import orchestration
+from sonify.core import orchestration, processes
 from sonify.core.errors import SonifyError
 from sonify.core.result import Err, Ok
 from sonify.core.translator import _Chunk, _split_chunks, _with_separator
@@ -223,7 +223,7 @@ def run_events(random_: random.Random) -> tuple[list[str], str]:
     shutdown_weight = random_.choice([0, 1])
     with (
         patch.object(orchestration.translator, "translate", harness.translate),
-        patch.object(orchestration, "wait_playback", harness.play),
+        patch.object(processes, "wait_playback", harness.play),
     ):
         try:
             for _ in range(random_.randint(1, 30)):

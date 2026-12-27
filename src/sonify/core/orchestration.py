@@ -13,7 +13,7 @@ from typing import Protocol
 from . import translator, tts
 from .errors import SonifyError, TranslationError
 from .instrumentation import LOGGER, log_failure, stage
-from .processes import stop_process, wait_playback
+from .processes import play_speech, stop_process
 from .result import Err
 
 
@@ -27,7 +27,16 @@ class Synthesize(Protocol):
         /,
         *,
         cancelled: threading.Event,
+        on_start: Callable[[Path], None],
     ) -> Path: ...
+
+
+class StartPlayback(Protocol):
+    def __call__(
+        self, audio: Path, speed: float, complete: threading.Event, /
+    ) -> subprocess.Popen[bytes]:
+        """Play a file that may still be growing until ``complete`` is set."""
+        ...
 
 
 # Unfinished workers kept before new jobs are refused, so repeated hotkey
@@ -66,7 +75,7 @@ class Orchestrator:
         self,
         extract: Callable[[str], str],
         synthesize: Synthesize,
-        start_playback: Callable[[Path, float], subprocess.Popen[bytes]],
+        start_playback: StartPlayback,
         *,
         on_error: Callable[[str, Exception | TranslationError], None] | None = None,
     ) -> None:
@@ -167,6 +176,26 @@ class Orchestrator:
             self._transition(next_state)
             return True
 
+    def _start_player(
+        self, job: Job, audio: Path, speed: float, complete: threading.Event
+    ) -> subprocess.Popen[bytes] | None:
+        """Start playback, or return ``None`` if the job was cancelled."""
+        with self.lock:
+            if self.current is not job or job.cancelled.is_set():
+                return None
+            # A failed early start has already entered PLAYING.
+            if self.state is not State.PLAYING:
+                self._transition(State.PLAYING)
+        # Never hold the control lock while spawning an external player.
+        player = self.start_playback(audio, speed, complete)
+        with self.lock:
+            job.player = player
+            stale = self.current is not job or job.cancelled.is_set()
+        if stale:
+            stop_process(player)
+            return None
+        return player
+
     def _run(self, job: Job, request: Mapping[str, str | None]) -> None:
         failure: Exception | TranslationError | None = None
         try:
@@ -198,26 +227,22 @@ class Orchestrator:
             if not self._advance(job, State.SYNTHESIZING):
                 return
             with tempfile.TemporaryDirectory(prefix="sonify-") as temp_dir:
-                audio = self.synthesize(
-                    translated,
-                    str(request["target"]),
-                    Path(temp_dir),
-                    tts.TtsOptions.from_request(request),
+                options = tts.TtsOptions.from_request(request)
+                speed = float(request.get("speed") or tts.DEFAULT_SPEED)
+                play_speech(
+                    lambda on_start: self.synthesize(
+                        translated,
+                        str(request["target"]),
+                        Path(temp_dir),
+                        options,
+                        cancelled=job.cancelled,
+                        on_start=on_start,
+                    ),
+                    lambda audio, complete: self._start_player(
+                        job, audio, speed, complete
+                    ),
                     cancelled=job.cancelled,
                 )
-                if not self._advance(job, State.PLAYING):
-                    return
-                # Never hold the control lock while spawning an external player.
-                player = self.start_playback(
-                    audio, float(request.get("speed") or tts.DEFAULT_SPEED)
-                )
-                with self.lock:
-                    job.player = player
-                    stale = self.current is not job or job.cancelled.is_set()
-                if stale:
-                    stop_process(player)
-                    return
-                wait_playback(player, audio, cancelled=job.cancelled)
         except Exception as exc:
             failure = exc
             log_failure(f"job-{job.identifier}", exc)

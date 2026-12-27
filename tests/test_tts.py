@@ -19,7 +19,7 @@ from sonify.core.errors import SonifyError, user_message
 from sonify.platform import audio, voices
 
 
-def write_audio(_text, _language, audio, _options, _cancelled):
+def write_audio(_text, _language, audio, *_args):
     audio.write_bytes(b"audio")
 
 
@@ -40,7 +40,7 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(tts.engine_from(None), "auto")
 
     def test_each_engine_gets_the_same_arguments(self):
-        cancelled = threading.Event()
+        cancelled, on_start = threading.Event(), Mock()
         for engine, backend in tts.BACKENDS.items():
             options = tts.TtsOptions(engine)
             fake = Mock(side_effect=write_audio)
@@ -50,18 +50,23 @@ class EngineTests(unittest.TestCase):
                 engines({engine: fake}),
             ):
                 output = tts.synthesize(
-                    "Xin chào", "vi", Path(temp_dir), options, cancelled=cancelled
+                    "Xin chào",
+                    "vi",
+                    Path(temp_dir),
+                    options,
+                    cancelled=cancelled,
+                    on_start=on_start,
                 )
                 self.assertEqual(output.suffix, backend.suffix)
                 fake.assert_called_once_with(
-                    "Xin chào", "vi", output, options, cancelled
+                    "Xin chào", "vi", output, options, cancelled, on_start
                 )
 
     def test_failures_are_uniform_and_leave_no_output(self):
         def crash(*_args):
             raise RuntimeError("private text")
 
-        def cancel(_text, _language, audio, _options, cancelled):
+        def cancel(_text, _language, audio, _options, cancelled, _on_start):
             audio.write_bytes(b"audio")
             cancelled.set()
 
@@ -99,6 +104,21 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(output.suffix, ".wav")
         online.assert_called_once()
         offline.assert_called_once()
+
+    def test_auto_never_plays_online_speech_early(self):
+        online = Mock(side_effect=write_audio)
+        with (
+            tempfile.TemporaryDirectory() as temp_dir,
+            engines({tts.ONLINE_ENGINE: online}),
+        ):
+            tts.synthesize(
+                "Xin chào",
+                "vi",
+                Path(temp_dir),
+                tts.TtsOptions("auto"),
+                on_start=Mock(),
+            )
+        self.assertIsNone(online.call_args.args[5])
 
     def test_auto_limits_the_wait_for_the_online_engine(self):
         for configured, expected in (
@@ -433,6 +453,33 @@ class OfflineTtsTests(unittest.TestCase):
             engine.requests, [("Xin chào", {"lang": "vi", "speaker": "vid"})]
         )
         self.assertFalse(engine.closed.is_set())
+
+    def test_audio_is_playable_from_the_first_chunk(self):
+        chunk = b"\1\0" * 10
+        engine = FakeOfflineEngine([b"", chunk, chunk])
+        started = []
+
+        def on_start(path):
+            with wave.open(str(path)) as growing:
+                # The length is unknown, so players must not stop after one chunk.
+                self.assertGreater(growing.getnframes(), 1_000_000_000)
+                started.append(growing.readframes(100))
+
+        with (
+            tempfile.TemporaryDirectory() as temp_dir,
+            patch("sonify.core.tts.load_offline_tts", return_value=engine),
+            engines({tts.ONLINE_ENGINE: Mock(side_effect=RuntimeError)}),
+        ):
+            output = tts.synthesize(
+                "Xin chào",
+                "vi",
+                Path(temp_dir),
+                tts.TtsOptions("auto"),
+                on_start=on_start,
+            )
+            with wave.open(str(output)) as result:
+                self.assertEqual(result.getnframes(), 20)
+        self.assertEqual(started, [chunk])
 
     def test_default_voice_depends_on_the_language(self):
         for language, expected in (

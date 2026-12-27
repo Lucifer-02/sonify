@@ -44,6 +44,11 @@ có hiệu lực ngay mà không cần khởi động lại daemon.
   dừng. Hủy lúc đang tổng hợp sẽ dừng tiến trình này; lần sau mất vài giây nạp lại.
   Các biến `OFFLINE_TTS_*` của nó được đọc từ môi trường của daemon, không gửi theo
   yêu cầu. Tiếng Việt mặc định dùng giọng `vic`; mã `en` dùng giọng `en-us`.
+- `offline-tts` phát ngay khi có đoạn âm thanh đầu tiên. Engine vẫn ghi ra file ở tốc
+  độ tối đa; một luồng riêng chuyển file đang lớn dần sang stdin của trình phát, nên
+  engine rảnh sớm và hủy lúc chỉ còn phát không phải nạp lại. Engine khác muốn phát
+  sớm thì gọi `on_start` sau khi ghi đoạn đầu; `auto` không cho engine online làm vậy
+  vì đã phát thì không thể đổi engine.
 - Trình phát ưu tiên `mpv`, sau đó `ffplay`.
 
 ## Dịch

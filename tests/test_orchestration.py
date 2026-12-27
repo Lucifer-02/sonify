@@ -62,12 +62,13 @@ class StateMachineTests(unittest.TestCase):
             options,
             *,
             cancelled,
+            on_start,
         ):
             visited.append(machine.state)
             self.assertEqual(options, tts.TtsOptions("piper", "custom"))
             return Path("translation.wav")
 
-        def playback(_audio, speed):
+        def playback(_audio, speed, _complete):
             visited.append(machine.state)
             self.assertEqual(speed, 2.0)
             return player
