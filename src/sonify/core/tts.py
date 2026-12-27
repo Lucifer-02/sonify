@@ -16,7 +16,7 @@ import threading
 import time
 import wave
 from collections.abc import Callable, Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal, Self, get_args
@@ -27,11 +27,15 @@ from .processes import stop_process
 
 Engine = Literal["fast-tts", "gtts", "offline-tts", "piper", "auto"]
 ENGINES: tuple[Engine, ...] = get_args(Engine)
-DEFAULT_ENGINE: Engine = "fast-tts"
-# Used by "auto" when online speech fails, and for voice downloads.
+DEFAULT_ENGINE: Engine = "auto"
+# "auto" uses the online engine and switches to the offline one when it fails.
+ONLINE_ENGINE: Engine = "fast-tts"
 OFFLINE_ENGINE: Engine = "offline-tts"
 DEFAULT_SPEED = 2.0
 DEFAULT_TIMEOUT = 180.0
+# fast-tts retries for over 100 s when packets are dropped. 25,000 characters took
+# 6 s (2026-12), so "auto" gives up much earlier.
+AUTO_ONLINE_TIMEOUT = 15.0
 DEFAULT_FAST_TTS_JOBS = 8
 # Longest wait for another job to finish with an engine kept in memory.
 MODEL_WAIT = 10.0
@@ -470,7 +474,7 @@ def synthesize(
 ) -> Path:
     """Create an audio file, raising ``SonifyError`` on failure or cancellation.
 
-    ``auto`` tries gTTS, then the default offline engine.
+    ``auto`` tries ``ONLINE_ENGINE``, then ``OFFLINE_ENGINE``.
     """
     LOGGER.info("tts engine=%s characters=%d", options.engine, len(text))
     with stage("synthesis"):
@@ -481,12 +485,19 @@ def synthesize(
             return _run_engine(
                 options.engine, text, language, output_dir, options, cancelled
             )
+        online_options = replace(
+            options,
+            settings={"SONIFY_TTS_TIMEOUT": str(AUTO_ONLINE_TIMEOUT)}
+            | dict(options.settings),
+        )
         try:
-            return _run_engine("gtts", text, language, output_dir, options, cancelled)
+            return _run_engine(
+                ONLINE_ENGINE, text, language, output_dir, online_options, cancelled
+            )
         except SonifyError as exc:
             _raise_if_cancelled(cancelled)
             online_error = exc
-            LOGGER.warning("engine=gtts fallback=%s", OFFLINE_ENGINE)
+            LOGGER.warning("engine=%s fallback=%s", ONLINE_ENGINE, OFFLINE_ENGINE)
         try:
             return _run_engine(
                 OFFLINE_ENGINE, text, language, output_dir, options, cancelled

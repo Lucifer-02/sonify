@@ -60,9 +60,9 @@ def build_parser() -> argparse.ArgumentParser:
         choices=tts.ENGINES,
         default=tts.DEFAULT_ENGINE,
         help=(
-            "Engine TTS: fast-tts (online, mặc định), gtts (online), "
-            "offline-tts (offline), piper (offline), "
-            f"auto (gtts rồi {tts.OFFLINE_ENGINE} khi lỗi)"
+            f"Engine TTS: auto (mặc định; {tts.ONLINE_ENGINE}, "
+            f"lỗi thì {tts.OFFLINE_ENGINE}), fast-tts (online), gtts (online), "
+            "offline-tts (offline), piper (offline)"
         ),
     )
     actions.add_argument(

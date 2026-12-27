@@ -9,8 +9,8 @@ offline.
 Yêu cầu:
 
 - Python 3.13+ và [`uv`](https://docs.astral.sh/uv/)
-- [`fast-tts`](../fast_tts/) (engine đọc mặc định)
-- Node.js 18.3+ nếu đọc offline bằng `offline-tts`
+- [`fast-tts`](../fast_tts/) để đọc online
+- Node.js 18.3+ để đọc offline khi mất mạng
 - `mpv` hoặc `ffplay`
 - `wl-paste` (gói `wl-clipboard`) trên Wayland, `xclip` hoặc `xsel` trên X11
 
@@ -46,11 +46,11 @@ Chọn bằng `--tts-engine`:
 
 | Engine | Mạng | Ghi chú |
 | --- | --- | --- |
-| `fast-tts` | có | Mặc định |
+| `auto` | tùy | Mặc định: `fast-tts`, lỗi thì dùng `offline-tts` |
+| `fast-tts` | có | |
 | `gtts` | có | |
-| `offline-tts` | không | [Engine offline](https://github.com/Lucifer-02/offline-tts) mặc định |
+| `offline-tts` | không | Giọng Google chạy trên máy, qua [offline-tts](https://github.com/Lucifer-02/offline-tts) |
 | `piper` | không | |
-| `auto` | tùy | Thử `gtts`, lỗi thì dùng `offline-tts` |
 
 Engine offline cần tải giọng trước khi mất mạng và cho chọn giọng bằng `--voice`:
 
@@ -66,7 +66,7 @@ biến đang đặt vào phím tắt.
 | --- | --- |
 | `SONIFY_FAST_TTS_BIN` | Đường dẫn `fast-tts`; mặc định tìm trong `PATH` |
 | `SONIFY_FAST_TTS_JOBS` | Số request song song, 1–32; mặc định 8 |
-| `SONIFY_TTS_TIMEOUT` | Giới hạn thời gian chạy `fast-tts`; mặc định 180 giây |
+| `SONIFY_TTS_TIMEOUT` | Giới hạn thời gian chạy `fast-tts`; mặc định 180 giây, với `auto` là 15 giây |
 | `SONIFY_VOICE_DIR` | Thư mục giọng Piper; mặc định `~/.local/share/sonify/voices` |
 
 ## Khi gặp lỗi

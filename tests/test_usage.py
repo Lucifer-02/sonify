@@ -365,6 +365,7 @@ class RecordingIntegrationTests(unittest.TestCase):
                         "source": "vi",
                         "target": "vi",
                         "selection_backend": "xclip",
+                        "tts_engine": "fast-tts",
                         "record_selections": "1",
                     }
                     self.assertEqual(ipc.send(request), "started")

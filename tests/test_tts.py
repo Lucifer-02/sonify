@@ -37,7 +37,7 @@ def engines(fakes):
 class EngineTests(unittest.TestCase):
     def test_every_engine_is_selectable(self):
         self.assertEqual({*tts.BACKENDS, "auto"}, set(tts.ENGINES))
-        self.assertEqual(tts.engine_from(None), "fast-tts")
+        self.assertEqual(tts.engine_from(None), "auto")
 
     def test_each_engine_gets_the_same_arguments(self):
         cancelled = threading.Event()
@@ -86,19 +86,35 @@ class EngineTests(unittest.TestCase):
                 self.assertEqual(list(Path(temp_dir).iterdir()), [])
 
     def test_auto_falls_back_to_the_offline_engine(self):
-        gtts = Mock(side_effect=RuntimeError("network error"))
+        online = Mock(side_effect=RuntimeError("network error"))
         offline = Mock(side_effect=write_audio)
         with (
             tempfile.TemporaryDirectory() as temp_dir,
-            engines({"gtts": gtts, tts.OFFLINE_ENGINE: offline}),
+            engines({tts.ONLINE_ENGINE: online, tts.OFFLINE_ENGINE: offline}),
         ):
             output = tts.synthesize(
                 "Xin chào", "vi", Path(temp_dir), tts.TtsOptions("auto")
             )
             self.assertEqual(list(Path(temp_dir).iterdir()), [output])
         self.assertEqual(output.suffix, ".wav")
-        gtts.assert_called_once()
+        online.assert_called_once()
         offline.assert_called_once()
+
+    def test_auto_limits_the_wait_for_the_online_engine(self):
+        for configured, expected in (
+            ({}, "15.0"),
+            ({"SONIFY_TTS_TIMEOUT": "60"}, "60"),
+        ):
+            online = Mock(side_effect=write_audio)
+            options = tts.TtsOptions("auto", settings=configured)
+            with (
+                self.subTest(configured=configured),
+                tempfile.TemporaryDirectory() as temp_dir,
+                engines({tts.ONLINE_ENGINE: online}),
+            ):
+                tts.synthesize("Xin chào", "vi", Path(temp_dir), options)
+            used = online.call_args.args[3]
+            self.assertEqual(used.settings["SONIFY_TTS_TIMEOUT"], expected)
 
     def test_cancelled_auto_does_not_start_fallback(self):
         cancelled = threading.Event()
@@ -110,7 +126,7 @@ class EngineTests(unittest.TestCase):
         offline = Mock()
         with (
             tempfile.TemporaryDirectory() as temp_dir,
-            engines({"gtts": fail, tts.OFFLINE_ENGINE: offline}),
+            engines({tts.ONLINE_ENGINE: fail, tts.OFFLINE_ENGINE: offline}),
             self.assertRaisesRegex(SonifyError, "Đã hủy"),
         ):
             tts.synthesize(
@@ -126,9 +142,9 @@ class EngineTests(unittest.TestCase):
         failure = Mock(side_effect=RuntimeError)
         with (
             tempfile.TemporaryDirectory() as temp_dir,
-            engines({"gtts": failure, tts.OFFLINE_ENGINE: failure}),
+            engines({tts.ONLINE_ENGINE: failure, tts.OFFLINE_ENGINE: failure}),
             self.assertRaisesRegex(
-                SonifyError, "gtts thất bại.*; offline-tts thất bại"
+                SonifyError, "fast-tts thất bại.*; offline-tts thất bại"
             ),
         ):
             tts.synthesize("Xin chào", "vi", Path(temp_dir), tts.TtsOptions("auto"))
@@ -209,7 +225,9 @@ class FastTtsInputTests(unittest.TestCase):
 
         def run(text, directory):
             try:
-                results.append(tts.synthesize(text, "vi", directory, tts.TtsOptions()))
+                results.append(
+                    tts.synthesize(text, "vi", directory, tts.TtsOptions("fast-tts"))
+                )
             except Exception as exc:
                 errors.append(exc)
 
@@ -244,7 +262,7 @@ class FastTtsInputTests(unittest.TestCase):
                 patch("sonify.core.tts.subprocess.Popen", return_value=process),
                 self.assertRaisesRegex(SonifyError, "không tạo được"),
             ):
-                tts.synthesize("private", "vi", directory, tts.TtsOptions())
+                tts.synthesize("private", "vi", directory, tts.TtsOptions("fast-tts"))
             self.assertEqual(list(directory.iterdir()), [])
 
     def test_shown_fast_tts_error_hides_request_urls(self):
@@ -264,7 +282,7 @@ class FastTtsInputTests(unittest.TestCase):
                     "private-text",
                     "vi",
                     Path(temp_dir) / "audio.mp3",
-                    tts.TtsOptions(),
+                    tts.TtsOptions("fast-tts"),
                 )
         shown = user_message(raised.exception)
         self.assertIn("[URL]", shown)
@@ -292,7 +310,9 @@ class FastTtsInputTests(unittest.TestCase):
                 "SONIFY_FAST_TTS_JOBS": "16",
             }
             with patch.dict(os.environ, settings):
-                output = tts.synthesize("Hello", "vi", directory, tts.TtsOptions())
+                output = tts.synthesize(
+                    "Hello", "vi", directory, tts.TtsOptions("fast-tts")
+                )
             self.assertEqual(output.read_text(), "16")
 
     def test_passes_original_text_to_engine_for_normalization_and_batching(self):
@@ -321,7 +341,9 @@ class FastTtsInputTests(unittest.TestCase):
                 patch("sonify.core.tts.fast_tts_binary", return_value="fast-tts"),
                 patch("sonify.core.tts.subprocess.Popen", side_effect=synthesize),
             ):
-                output = tts.synthesize(translated, "vi", directory, tts.TtsOptions())
+                output = tts.synthesize(
+                    translated, "vi", directory, tts.TtsOptions("fast-tts")
+                )
             self.assertEqual(output.read_bytes(), b"MP3")
         self.assertIn("\n\n", translated)
 
@@ -532,11 +554,11 @@ class PiperTests(unittest.TestCase):
             )
         self.load.assert_not_called()
 
-    def test_auto_does_not_wait_for_the_model_when_gtts_works(self):
+    def test_auto_does_not_wait_for_the_model_when_online(self):
         # A cancelled job may still hold the engine; online speech must not wait.
         with (
             tts._offline_tts_lock,
-            engines({"gtts": write_audio}),
+            engines({tts.ONLINE_ENGINE: write_audio}),
             patch("sonify.core.tts.MODEL_WAIT", 0),
         ):
             output = tts.synthesize(

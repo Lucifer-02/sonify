@@ -36,8 +36,10 @@ có hiệu lực ngay mà không cần khởi động lại daemon.
   không nhanh hơn khi tăng số job. Âm thanh được tạo ở tốc độ 1.0; `--speed`
   (0.5–2.0, mặc định 2.0) chỉ áp dụng khi phát.
 - `offline-tts` và Piper giữ mô hình trong bộ nhớ daemon để lần sau đọc nhanh, nên
-  các tác vụ dùng cùng engine chờ nhau tối đa 10 giây rồi báo lỗi. `auto` chỉ chờ
-  khi đã chuyển sang engine offline.
+  các tác vụ dùng cùng engine chờ nhau tối đa 10 giây rồi báo lỗi.
+- `auto` chuyển sang `offline-tts` khi `fast-tts` lỗi vì bất kỳ lý do gì, kể cả thiếu
+  binary; `--doctor` cho biết binary có được tìm thấy không. `auto` chỉ chờ
+  `fast-tts` 15 giây, vì nó thử lại hơn 100 giây khi mạng nối nhưng mất gói tin.
 - `offline-tts` chạy một tiến trình Node.js, dùng vài trăm MB RAM cho đến khi daemon
   dừng. Hủy lúc đang tổng hợp sẽ dừng tiến trình này; lần sau mất vài giây nạp lại.
   Các biến `OFFLINE_TTS_*` của nó được đọc từ môi trường của daemon, không gửi theo
